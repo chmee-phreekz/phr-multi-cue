@@ -161,6 +161,14 @@ try {
     Check 'app starts and answers on port 9300' (Start-App)
     Start-Sleep 2
     Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
+    [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 1
+    Api 'PLAY 4' | Out-Null; Start-Sleep 3; Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
+    Click 'T-10'
+    foreach ($i in 1..32) { $w = [Diagnostics.Stopwatch]::StartNew(); $s = Api 'POLL'; Write-Host "DIAG $($w.ElapsedMilliseconds) ms $s"; Start-Sleep -Milliseconds 500 }
+    $d = @(Get-Content "$env:TEMP\diag.txt"); $at = [Array]::IndexOf($d, ($d | Where-Object { $_ -like '*seek*' } | Select-Object -First 1))
+    $d[($at - 10)..($at + 90)] | ForEach-Object { "DG $_" }
+    Get-ChildItem "$env:TEMP\mpv1-*.txt" | ForEach-Object { "ML ===== $($_.Name)"; Get-Content $_ -Encoding UTF8 | Where-Object { $_ -notmatch 'edl://' } | Select-Object -Last 90 | ForEach-Object { "ML " + $_.Substring(0, [Math]::Min(170, $_.Length)) } }
+    exit 1
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
     Start-Sleep 1

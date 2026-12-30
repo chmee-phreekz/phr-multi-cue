@@ -67,6 +67,7 @@ internal sealed class PlaybackEngine : IDisposable
         public int? LastPass;                      // Loop wurde auf "einmal" gestellt: nach diesem Durchlauf ist Schluss
     }
 
+    private void Dg(string s) { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"diag.txt"), DateTime.UtcNow.ToString("HH:mm:ss.fff ")+$"[{_number}] "+s+"\n"); }
     private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
 
     /// <summary>Ersatzbild "File removed".</summary>
@@ -179,7 +180,8 @@ internal sealed class PlaybackEngine : IDisposable
         p.SetOption("sid", "no");
         p.SetOption("sub-auto", "no");
         p.SetOption("audio-display", "no");
-        p.SetOption("msg-level", "all=warn");
+        p.SetOption("msg-level", "all=v");
+        p.SetOption("log-file", System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mpv{_number}-{(withAudio ? "deck" : "mon")}{wid}.txt"));
         // Fester Titel für Fenster und Tonausgang: Sonst reicht mpv beim nahtlosen Loop die ganze Zeitleiste (über 1 MB) weiter
         p.SetOption("title", "phr-multi-cue");
 
@@ -754,7 +756,7 @@ internal sealed class PlaybackEngine : IDisposable
             // Im nahtlosen Loop liegt das Ziel im gerade laufenden Durchlauf der Zeitleiste
             double at = target;
             if (live.Loop is { } l) at = (live.LastPass ?? l.PassAt(_out?.GetDouble("time-pos") ?? 0)) * l.Length + target - l.Start;
-            foreach (var p in new[] { _out, _prev }) p?.Command("seek", MpvPlayer.Num(at), "absolute+exact");
+            foreach (var p in new[] { _out, _prev }) { Dg($"seek {at} pos={_out?.GetString("time-pos")}"); p?.Command("seek", MpvPlayer.Num(at), "absolute+exact"); Dg("sent"); }
             if (wasHeld) SetBoth("pause", "no");
             _lastEnd = DateTime.UtcNow;   // bis der Sprung ausgeführt ist, meldet mpv noch das alte Ende
         }
@@ -982,7 +984,7 @@ internal sealed class PlaybackEngine : IDisposable
         }
         else if (Current != null)
         {
-            double? pos = o.GetDouble("time-pos");
+            var dg = Stopwatch.StartNew(); double? pos = o.GetDouble("time-pos"); Dg($"pos {pos} {dg.ElapsedMilliseconds} ms loop={live.Loop != null} last={live.LastPass}");
             if (pos.HasValue)
                 PositionSec = live.Loop is { } l ? l.ToSource(pos.Value, live.LastPass ?? l.PassAt(pos.Value)) : pos.Value;
 
