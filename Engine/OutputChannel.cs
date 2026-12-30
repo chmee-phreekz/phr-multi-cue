@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
-using AvMultiCue.Models;
-using AvMultiCue.Native;
+using PhrMultiCue.Models;
+using PhrMultiCue.Native;
 
-namespace AvMultiCue.Engine;
+namespace PhrMultiCue.Engine;
 
 /// <summary>Ein Output: eigenes Ausgabefenster/Display, eigene Wiedergabe-Engine, eigene Medienliste, eigener HDMI-Ton.</summary>
 internal sealed class OutputChannel

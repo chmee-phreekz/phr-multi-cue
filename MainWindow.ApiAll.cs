@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using AvMultiCue.Engine;
-using AvMultiCue.Models;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Models;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // TCP-API: Präfix OUT0 richtet einen Befehl an alle aktiven Outputs
 public sealed partial class MainWindow

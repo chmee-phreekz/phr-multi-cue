@@ -5,13 +5,13 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AvMultiCue.Models;
+namespace PhrMultiCue.Models;
 
 internal static class AppPaths
 {
-    private const string AppFolder = "av-multi-cue";
-    /// <summary>Datenordner bis v0.8.15, als die App noch "Media Player Regie" hieß.</summary>
-    private const string OldAppFolder = "MediaPlayerRegie";
+    private const string AppFolder = "phr-multi-cue";
+    /// <summary>Datenordner unter früheren Namen, der neueste zuerst: "av-multi-cue" bis v0.9.4, "Media Player Regie" bis v0.8.15.</summary>
+    private static readonly string[] OldAppFolders = { "av-multi-cue", "MediaPlayerRegie" };
 
     private static readonly Lazy<string> _dir = new(() =>
         ResolveDir(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
@@ -25,8 +25,10 @@ internal static class AppPaths
     internal static string ResolveDir(string appData)
     {
         var dir = Path.Combine(appData, AppFolder);
-        var old = Path.Combine(appData, OldAppFolder);
-        if (!Directory.Exists(dir) && Directory.Exists(old))
+        // Der neueste alte Ordner, in dem wirklich etwas gespeichert ist
+        var old = OldAppFolders.Select(name => Path.Combine(appData, name))
+            .FirstOrDefault(d => Directory.Exists(d) && Directory.EnumerateFiles(d, "*.json").Any());
+        if (!Directory.Exists(dir) && old != null)
         {
             // Erst vollständig in einen Zwischenordner, damit ein Abbruch keine halbe Kopie als fertig hinterlässt.
             var tmp = dir + ".tmp";

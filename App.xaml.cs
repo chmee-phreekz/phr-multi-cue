@@ -1,7 +1,7 @@
-using AvMultiCue.Models;
+using PhrMultiCue.Models;
 using Microsoft.UI.Xaml;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 public partial class App : Application
 {

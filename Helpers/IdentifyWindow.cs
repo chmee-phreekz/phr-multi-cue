@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using AvMultiCue.Native;
+using PhrMultiCue.Native;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>
 /// Testbild zur Zuordnung: farbige Nummer des Outputs, weißer Rand sowie Rahmen in 4:3 und 1:2.35.

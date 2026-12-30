@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Kurze Meldungen über der Liste. Sie verdecken nie die Monitore, denn diese liegen als native Fenster darüber.
 public sealed partial class MainWindow

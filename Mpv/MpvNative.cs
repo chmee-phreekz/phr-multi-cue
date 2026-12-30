@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using AvMultiCue.Helpers;
+using PhrMultiCue.Helpers;
 
-namespace AvMultiCue.Mpv;
+namespace PhrMultiCue.Mpv;
 
 /// <summary>Rohe P/Invoke-Schicht auf libmpv (client.h). Nur x64.</summary>
 internal static class MpvNative
@@ -48,9 +48,9 @@ internal static class MpvNative
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
-            message = Loc.T("libmpv was not found.\n\nPlace 'libmpv-2.dll' (64-bit) next to av-multi-cue.exe " +
+            message = Loc.T("libmpv was not found.\n\nPlace 'libmpv-2.dll' (64-bit) next to phr-multi-cue.exe " +
                             "(or in the project folder 'libmpv' before building).\n\n",
-                            "libmpv wurde nicht gefunden.\n\nBitte 'libmpv-2.dll' (64 Bit) in den Programmordner neben av-multi-cue.exe legen " +
+                            "libmpv wurde nicht gefunden.\n\nBitte 'libmpv-2.dll' (64 Bit) in den Programmordner neben phr-multi-cue.exe legen " +
                             "(oder vor dem Build in den Projektordner 'libmpv').\n\n") + ex.Message;
             return false;
         }

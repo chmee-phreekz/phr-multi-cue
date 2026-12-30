@@ -1,12 +1,12 @@
-<img src="Assets/av-multi-cue.svg" alt="av-multi-cue logo" width="160">
+<img src="Assets/phr-multi-cue.svg" alt="phr-multi-cue logo" width="160">
 
-# av-multi-cue
+# phr-multi-cue
 
 A Windows media player for live show control. It plays videos, audio files and still images from a media list to one or more fullscreen displays, while the operator keeps a separate control window with preview and program monitors.
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.4
+**Version:** 0.9.5
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -42,15 +42,15 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
    dotnet build -c Release -p:Platform=x64
    ```
 
-   In Visual Studio, open `av-multi-cue.csproj` and select the **x64** platform.
+   In Visual Studio, open `phr-multi-cue.csproj` and select the **x64** platform.
 
-The version number is set in `<Version>` in `av-multi-cue.csproj` and shown in the title bar. The publisher, `chmee-phreekz`, is set there in `<Company>` and `<Authors>` and appears in the file properties of the executable.
+The version number is set in `<Version>` in `phr-multi-cue.csproj` and shown in the title bar. The publisher, `chmee-phreekz`, is set there in `<Company>` and `<Authors>` and appears in the file properties of the executable.
 
 The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
 
 ## Getting started
 
-1. Connect the output display and start `av-multi-cue.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
+1. Connect the output display and start `phr-multi-cue.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
 2. Drag files or folders into the window, or click **Add media**.
 3. Select an item to load it into the preview on the left.
 4. Click **Play** to send it to the output on the right.
@@ -171,7 +171,7 @@ Open **Settings** and choose a folder under **Watch folder**. The first time, th
 The folder is saved, but the switch is not: **after every start of the app, the watch folder is off.** To switch it on at startup, for example from the Windows startup folder or the Task Scheduler, use the command-line parameter:
 
 ```
-av-multi-cue.exe --watchfolder [path] enable
+phr-multi-cue.exe --watchfolder [path] enable
 ```
 
 | Example | Result |
@@ -312,7 +312,7 @@ Add a Generic TCP/UDP connection with the player's IP address and port 9300, the
 
 ## Data files
 
-Settings, lists and logs are stored in `%AppData%\av-multi-cue`:
+Settings, lists and logs are stored in `%AppData%\phr-multi-cue`:
 
 | File | Content |
 |---|---|
@@ -321,7 +321,7 @@ Settings, lists and logs are stored in `%AppData%\av-multi-cue`:
 | `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
 | `error.log` | Error messages |
 
-Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\MediaPlayerRegie`. On the first start under the new name, settings and lists are copied from there. The old folder is left unchanged.
+The app used to have other names and data folders: Media Player Regie with `%AppData%\MediaPlayerRegie` up to version 0.8.15, and av-multi-cue with `%AppData%\av-multi-cue` up to version 0.9.4. On the first start under the new name, settings and lists are copied from the newer of these folders that contains any. The old folders are left unchanged.
 
 ## Project structure
 
@@ -368,8 +368,8 @@ Taking over the data folder of the old app name has been tested on Linux with sa
 When you first build and run it, check:
 
 - the complete build, including XAML
-- the app logo in the title bar, the taskbar and Alt+Tab, and on `av-multi-cue.exe` in Explorer
-- the first start under the new name: settings and all media lists from `%AppData%\MediaPlayerRegie` are there
+- the app logo in the title bar, the taskbar and Alt+Tab, and on `phr-multi-cue.exe` in Explorer
+- the first start under the new name: settings and all media lists from `%AppData%\av-multi-cue` are there
 - the position of the video monitors with display scaling and several displays, and while you resize the window
 - the **At end** menu, tooltips and lists near the monitors: they must open above the video
 - thumbnails in the list for your formats, and long file names: they are shortened and the columns stay aligned

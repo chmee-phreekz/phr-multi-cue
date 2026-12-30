@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using AvMultiCue.Models;
+using PhrMultiCue.Models;
 
-namespace AvMultiCue.Engine;
+namespace PhrMultiCue.Engine;
 
 /// <summary>
 /// Nahtloser Loop: Der Abschnitt Start..Ende wird als mpv-EDL viele Male aneinandergehängt. mpv spielt dann eine

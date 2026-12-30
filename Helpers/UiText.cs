@@ -1,10 +1,10 @@
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>Feste Beschriftungen für x:Bind im XAML. Nach einem Sprachwechsel liest Bindings.Update() sie neu.</summary>
 public static class UiText
 {
-    /// <summary>Name mit Versionsnummer aus der Projektdatei, z. B. "av-multi-cue v0.8.7".</summary>
-    public static string AppTitle { get; } = "av-multi-cue v" + typeof(UiText).Assembly.GetName().Version?.ToString(3);
+    /// <summary>Name mit Versionsnummer aus der Projektdatei, z. B. "phr-multi-cue v0.8.7".</summary>
+    public static string AppTitle { get; } = "phr-multi-cue v" + typeof(UiText).Assembly.GetName().Version?.ToString(3);
 
     public static string RowPlayTip => Loc.T("Send this item to the output", "Dieses Medium auf die Ausgabe schalten");
     public static string AtEndTip => Loc.T("What happens after this item", "Was nach diesem Medium passiert");

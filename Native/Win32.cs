@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace AvMultiCue.Native;
+namespace PhrMultiCue.Native;
 
 /// <summary>Minimale Win32-Anbindung: native Kindfenster als mpv-Ziel (wid), Monitor-Liste.</summary>
 internal static class Win32

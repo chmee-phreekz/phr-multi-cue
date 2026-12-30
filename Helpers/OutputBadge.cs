@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>Farbige Nummer eines Outputs. Oberfläche und Einstellungen zeigen dieselbe Farbe, damit die Zuordnung sofort klar ist.</summary>
 internal static class OutputBadge
@@ -51,7 +51,7 @@ internal static class OutputBadge
         }
     };
 
-    /// <summary>Logo der App: vier Output-Felder in 16:9 mit Zahl im 2x2-Raster, wie in Assets/av-multi-cue.svg.</summary>
+    /// <summary>Logo der App: vier Output-Felder in 16:9 mit Zahl im 2x2-Raster, wie in Assets/phr-multi-cue.svg.</summary>
     public static Grid CreateLogo(double tileHeight)
     {
         double tileWidth = Math.Round(tileHeight * 16 / 9), gap = Math.Round(tileHeight * 0.18);

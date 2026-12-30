@@ -4,12 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AvMultiCue.Engine;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Prüft jede Sekunde die Dateien aller Listen, mit und ohne Watchfolder: gelöscht, zurückgekehrt oder verändert
 public sealed partial class MainWindow

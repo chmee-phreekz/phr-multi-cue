@@ -4,13 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AvMultiCue.Engine;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
 using Microsoft.UI.Xaml;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Watchfolder: füllt die Listen der Outputs automatisch aus einem Ordner
 public sealed partial class MainWindow
