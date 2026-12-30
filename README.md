@@ -4,11 +4,11 @@
 
 A Windows media player for live show control. It plays videos, audio files and still images from a media list to one or more fullscreen displays, while the operator keeps a separate control window with preview and program monitors.
 
-Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
+Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.5
+**Version:** 0.9.6
 
-> **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
+> **Status:** early development. Every change is built and tested automatically on a Windows server, but not on real output displays. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
 ## Features
 
@@ -26,27 +26,47 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **USB presenter support** for next and previous
 - **TCP API** for Bitfocus Companion and other controllers, for single outputs or [all outputs at once](#addressing-outputs)
 
+## Download
+
+Ready-to-run versions are on the [releases page](https://github.com/chmee-phreekz/win-multi-cue/releases). Unpack the ZIP file into a folder and start `phr-multi-cue.exe`. There is nothing to install, and the PC does not need .NET.
+
+| File | Content |
+|---|---|
+| `phr-multi-cue.exe` | The complete app |
+| `libmpv-2.dll` | The player library; it must stay next to the executable |
+| `LICENSE.txt`, `licenses\` | License of the app, and the licenses and origin of libmpv |
+
+The executable is not code-signed, so Windows may show a SmartScreen warning at the first start.
+
 ## Requirements
 
-- Windows 10 version 1809 or later, or Windows 11 (64-bit)
-- To build: the .NET 8 SDK, or Visual Studio 2022 with the .NET desktop and Windows App SDK (C#) components
-- `libmpv-2.dll` (64-bit), which is **not included** in this repository
+- Windows 10 or 11 (64-bit)
+- To build: the .NET 10 SDK
 
 ## Building
 
-1. Download an `mpv-dev-x86_64` package from one of the Windows builds linked on the [mpv installation page](https://mpv.io/installation/).
-2. Copy `libmpv-2.dll` from the package into the `libmpv\` folder. The build copies it next to the executable.
-3. Build for **x64**:
+1. Get `libmpv-2.dll` (64-bit), which is **not included** in this repository. This script downloads a current LGPL build with its license texts into the `libmpv\` folder:
 
    ```
-   dotnet build -c Release -p:Platform=x64
+   powershell -ExecutionPolicy Bypass -File tools\get-libmpv.ps1
    ```
 
-   In Visual Studio, open `phr-multi-cue.csproj` and select the **x64** platform.
+   You can also put your own `libmpv-2.dll` there, for example from an `mpv-dev-x86_64` package linked on the [mpv installation page](https://mpv.io/installation/).
+2. Build a single executable, with `libmpv-2.dll` next to it, in the folder `package`:
+
+   ```
+   dotnet publish -c Release -o package
+   ```
+
+For development, `dotnet build` or an IDE that supports .NET 10 is enough.
 
 The version number is set in `<Version>` in `phr-multi-cue.csproj` and shown in the title bar. The publisher, `chmee-phreekz`, is set there in `<Company>` and `<Authors>` and appears in the file properties of the executable.
 
-The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
+### Releases
+
+GitHub Actions builds every pull request on Windows and runs `tools\smoke-test.ps1` (see [Testing status](#testing-status)). When a change reaches `main` and there is no release for the version in the project file yet, the build is published as release `v<version>`. To publish a new release, raise `<Version>`.
+
+Each release contains the newest LGPL build of libmpv from [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild) at that time. `licenses\libmpv.txt` names the exact version. To use another version, replace `libmpv-2.dll`.
 
 ## Getting started
 
@@ -74,7 +94,7 @@ Still images are shown for 10 seconds by default. Change **End** to set a shorte
 
 The thumbnails come from Windows. Files for which Windows has no thumbnail show an icon instead.
 
-**Reorder:** drag a row, or press Alt with the up or down arrow.
+**Reorder:** drag a row (Esc cancels), or press Alt with the up or down arrow.
 
 **Remove:** click the bin in the selected row or press Delete. The item after it is selected, or the previous one if it was the last, so you can click repeatedly to clear a list from any point. **Undo** in the message at the bottom or Ctrl+Z brings items back one by one. An item that is on the output needs a second click, which also stops playback.
 
@@ -120,7 +140,7 @@ The player checks the files of all lists about once a second, with or without th
 - **Drive or network share unavailable:** a running item is not interrupted while the player can still read it. If it ends early for this reason, the image appears.
 - **API:** `POLL` and `STATUS` report the item as usual. While the image is shown, the times refer to the image.
 
-The image is `Assets\File-removed.png` next to the executable. You can replace it with your own PNG of the same name.
+The image is part of the executable. To use your own, put a PNG as `Assets\File-removed.png` next to the executable.
 
 **Changed files** (same name): the item keeps its settings, and length and format are read again as soon as the file is complete. A running loop then switches to the new version; an item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early. Until the file is complete, the item cannot be started. If the new version is unreadable, the item turns red, and the output keeps its last picture or goes black, depending on the item's settings.
 
@@ -320,6 +340,7 @@ Settings, lists and logs are stored in `%AppData%\phr-multi-cue`:
 | `playlist.json` | Media list of output 1 |
 | `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
 | `error.log` | Error messages |
+| `bundled\` | "File removed" image and sync test clip, unpacked from the executable when needed |
 
 The app used to have other names and data folders: Media Player Regie with `%AppData%\MediaPlayerRegie` up to version 0.8.15, and av-multi-cue with `%AppData%\av-multi-cue` up to version 0.9.4. On the first start under the new name, settings and lists are copied from the newer of these folders that contains any. The old folders are left unchanged.
 
@@ -334,20 +355,23 @@ The app used to have other names and data folders: Media Player Regie with `%App
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `MainWindow.SyncTest.cs` | Output sync test |
 | `MainWindow.Notify.cs`, `MainWindow.Thumbs.cs` | Messages, undo and thumbnails |
+| `MainWindow.Overlay.cs`, `MainWindow.Reorder.cs` | Dialogs and title bar, clicking and dragging in the list |
+| `App.xaml` | Colours and styles of all controls |
 | `Api/` | TCP server and `LIST` replies |
 | `Engine/` | Playback engine, output windows, output channels and watch folder |
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
-| `Helpers/` | Colour, level and output number helpers for the UI, the identify image, and the English and German texts |
+| `Helpers/` | Small layout controls, colour, level and output number helpers for the UI, the identify image, and the English and German texts |
 | `Assets/` | App logo (`.svg` and `.ico`) and "File removed" image |
 | `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
+| `tools/`, `.github/workflows/` | libmpv download, smoke test and automatic build |
 
-WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
+The preview and program monitors are native windows embedded in the WPF layout. WPF cannot draw over them, so they are hidden while a dialog is open; menus and tooltips are windows of their own and can cover them.
 
 ## Testing status
 
-The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. The watch folder's scanning and list updates have been tested on Linux with real files and libmpv, but not together with the user interface, the outputs or Windows file locking.
+@@STATUS@@
 
 Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
 
@@ -355,26 +379,20 @@ The common start of the sync test has been measured on Linux with the playback e
 
 `OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
 
-The user interface of version 0.9.4 has been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, in windows of 1160, 1500 and 1900 pixels width. The playback engine, media analysis, displays, audio devices and thumbnails were replaced by stand-ins. Selecting, playing, pausing, editing all values, removing with undo, reordering, switching outputs, all pages of the settings, saving, the sync test buttons, the watch folder, switching to English, and a selection of API commands worked. Uno does not shorten long names, so this could not be checked. The restart, the `--watchfolder` parameter and the content of the identify image were tested in the same way in earlier versions. The appearance on Windows may differ slightly.
-
-Playlists have been tested on Linux with the complete app on Uno Platform, the playback engine, libmpv and small clips, without video windows, sound or hardware decoding: automatic changes, the jump from the last item to the first, stills, missing and broken files, and `NEXT`, `PREV` and `OUT0 NEXT` over TCP. A preloaded item started within a few milliseconds after the player had detected the end, which it checks every 40 ms. Windows, HDMI audio and 4K have not been tested.
+Playlists have been tested on Linux with the app of version 0.9.0 on Uno Platform, the playback engine, libmpv and small clips, without video windows, sound or hardware decoding: automatic changes, the jump from the last item to the first, stills, missing and broken files, and `NEXT`, `PREV` and `OUT0 NEXT` over TCP. A preloaded item started within a few milliseconds after the player had detected the end, which it checks every 40 ms. Windows, HDMI audio and 4K have not been tested.
 
 The handling of deleted and changed files has been tested on Linux in the same way: deleting, moving away and restoring, overwriting, truncating and replacing files with unreadable data while they were playing, looping, paused, held or preloaded, in playlists, with `OUT0` on two outputs, and with the watch folder. Deleting an open file on Windows, disconnected drives and network shares have not been tested.
 
-The logo has been displayed in the title bar on Linux with Uno Platform, and the compiled executable contains the icon in all sizes. How Windows shows it in the taskbar and in Explorer has not been tested.
+When you run it on the show PC for the first time, check:
 
-Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
-
-When you first build and run it, check:
-
-- the complete build, including XAML
-- the app logo in the title bar, the taskbar and Alt+Tab, and on `phr-multi-cue.exe` in Explorer
-- the first start under the new name: settings and all media lists from `%AppData%\av-multi-cue` are there
-- the position of the video monitors with display scaling and several displays, and while you resize the window
-- the **At end** menu, tooltips and lists near the monitors: they must open above the video
-- thumbnails in the list for your formats, and long file names: they are shortened and the columns stay aligned
-- the level slider and dragging rows in the list, with mouse and touch
-- the keys Delete, Ctrl+Z and Alt with the arrow keys
+- the first start under the new name: settings and all media lists from the older version are there
+- the picture on the output displays: full screen, right aspect ratio, without cursor or symbols
+- the position of the video monitors with display scaling, and when you move the window to a display with a different scaling
+- the app logo in the taskbar and Alt+Tab, and on `phr-multi-cue.exe` in Explorer
+- the title bar: dragging, double-click, snapping the window to a screen edge, and maximizing with several displays
+- thumbnails in the list for your formats
+- the level slider and dragging rows in the list with touch
+- dropping files from Explorer, and the dialogs for adding media and choosing the watch folder
 - switching between items without flashes or black frames
 - stopping, pausing and looping at the configured start and end times
 - seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
@@ -382,12 +400,8 @@ When you first build and run it, check:
 - several outputs running at once, each with its own audio device
 - **Identify** with several displays: the image fills the right display without a border or taskbar, stays above running playback, and disappears again
 - **Save and restart**: the app comes back with the new outputs, and the API answers again
-- the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
-- choosing a watch folder in the settings dialog, and switching it on and off without losing the folder
 - starting with `--watchfolder "<path>" enable` from a shortcut or the Task Scheduler, and starting without it: the watch folder is off
 - **Save and restart** with the watch folder on: it is on again afterwards
-- **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
-- clicking the bin several times in a row: the next item is highlighted and shown in the preview each time
 - a playlist with **At end** set to `Next`: the changes between items, the jump from the last item to the first, and sound over HDMI
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
@@ -401,7 +415,7 @@ When you first build and run it, check:
 
 Each output runs on its own clock. This test shows how far apart the outputs are, right after a common start and over time.
 
-The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) is copied to `TestMedia` next to the executable. It shows:
+The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) is part of the executable. It shows:
 
 - the timecode as `hh:mm:ss:ff` and a frame counter from 0000 to 0999
 - a ring of 50 segments, in which the white marker moves on by one segment per frame (20 ms)
@@ -423,4 +437,4 @@ The result includes the delay of the displays themselves. Swap the displays to t
 
 ## License
 
-[MIT](LICENSE). libmpv is a separate project with its own license terms.
+[MIT](LICENSE). libmpv is a separate project with its own license terms; the texts are in the `licenses` folder of each release.

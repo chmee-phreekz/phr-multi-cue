@@ -53,7 +53,7 @@ function Shot([string]$name) {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp)
     try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { Write-Host "Screenshot: $_" }
-    $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
+    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))"; $g.Dispose(); $bmp.Dispose()
 }
 function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
@@ -113,6 +113,13 @@ function Row([int]$number) {
 }
 function ClickRow([int]$number) { $r = Row $number; ClickAt ($r.X + 180) ($r.Y + $r.Height / 2) }
 function Keys([string]$keys) { [Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 250 }
+function Monitors {
+    $all = [W]::Children($script:p.MainWindowHandle) -split "`r?`n"
+    $size = { param($class) ($all | Where-Object { $_ -like "$class|True*" } | ForEach-Object { ($_ -split '\|')[3] }) -join ' ' }
+    $hosts = & $size 'Static'
+    Write-Host "      monitors: $hosts"
+    return $hosts -match '^(\d+x\d+) \1$' -and $hosts -eq (& $size 'mpv')
+}
 function State([int]$output = 1) { ((Api "OUT$output POLL") -replace '^OK POLL ', '').Split(';') }
 
 # ---------------------------------------------------------------- Data as version 0.9.5 stored it, in the folder of the older name
@@ -147,12 +154,8 @@ try {
     Start-Sleep 1
     Shot '01-start'
     "Child windows:`n$([W]::Children($p.MainWindowHandle))"
-    $hosts = @([W]::Children($p.MainWindowHandle) -split "`r?`n" | Where-Object { $_ -like 'Static|*' })
-    $shown = @($hosts | Where-Object { $_ -like 'Static|True*' })
-    $mpv = @([W]::Children($p.MainWindowHandle) -split "`r?`n" | Where-Object { $_ -like 'mpv|True*' })
-    Check 'four video monitors, two of them visible, 16:9' ($hosts.Count -eq 4 -and $shown.Count -eq 2 -and $mpv.Count -ge 2) "$($hosts.Count) $($shown.Count) $($mpv.Count)"
-    $sizes = { param($l) ($l | ForEach-Object { ($_ -split '\|')[3] } | Sort-Object -Unique) -join ' ' }
-    Check 'mpv fills the monitors' ((& $sizes $shown) -eq (& $sizes $mpv)) "$(& $sizes $shown) / $(& $sizes $mpv)"
+    Check 'both monitors are filled by mpv' (Monitors)
+    Check 'the other output has its own, hidden monitors' (([W]::Children($p.MainWindowHandle) -split "`r?`n" | Where-Object { $_ -like 'Static|False*' }).Count -eq 2)
 
     Check 'PLAY 1' ((Api 'PLAY 1') -eq 'OK PLAY 1')
     Check 'output 1 is playing' (Until { (State)[0] -eq 'PLAYING' })
@@ -238,6 +241,7 @@ try {
 
     Click 'Output 2'; Start-Sleep -Milliseconds 700
     Shot '07-output-2'
+    Check 'monitors of output 2 have the right size' (Monitors)
     Click 'Output 1'
 
     # ---------------------------------------------------------------- Settings
@@ -247,6 +251,8 @@ try {
     Keys '{PGDN}'
     Check 'presenter keys do nothing while the settings are open' ((State)[0] -eq 'NONE') (Api 'POLL')
     Click 'Start sync test'
+    foreach ($i in 1..12) { $w = [Diagnostics.Stopwatch]::StartNew(); $t = try { Api 'OUT0 POLL' } catch { 'no answer' }; "$($w.ElapsedMilliseconds) ms: $t"; Start-Sleep -Milliseconds 400 }
+    Shot '08b-sync-test'
     Check 'sync test runs on both outputs' (Until { (State 1)[0] -eq 'PLAYING' -and (State 2)[0] -eq 'PLAYING' -and (State 1)[1] -eq '0' } 15) (Api 'OUT0 POLL')
     Click 'Stop sync test'
     Click 'Watch folder'; Start-Sleep -Milliseconds 400; Shot '09-watch-folder'
@@ -267,9 +273,7 @@ try {
     Click 'Maximieren oder verkleinern'; Start-Sleep 1
     [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 60, 60, 1160, 760, 0x14) | Out-Null; Start-Sleep 1
     Shot '14-small'
-    $shown = @([W]::Children($p.MainWindowHandle) -split "`r?`n" | Where-Object { $_ -like 'Static|True*' })
-    $mpv = @([W]::Children($p.MainWindowHandle) -split "`r?`n" | Where-Object { $_ -like 'mpv|True*' })
-    Check 'monitors follow the window size' ($shown.Count -eq 2 -and (& $sizes $shown) -eq (& $sizes $mpv)) "$(& $sizes $shown) / $(& $sizes $mpv)"
+    Check 'monitors follow the window size' (Monitors)
 
     Check 'app closes' (Stop-App)
     $saved = Saved
