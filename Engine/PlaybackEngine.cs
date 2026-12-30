@@ -309,6 +309,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void LoadDeck(Deck d, MediaItem it, bool paused, bool seamless = true)
     {
         d.Player.DrainEvents();
+        if (d.Loop != null && d.Item != null) d.Player.Command("stop");   // Decoder nicht im laufenden Loop umstellen
         d.Item = it;
         d.Key = KeyOf(it);
         d.Loaded = false;
@@ -391,6 +392,8 @@ internal sealed class PlaybackEngine : IDisposable
         if (_prev != null)
         {
             _prev.DrainEvents();
+            // Ein laufender Loop dekodiert auf Vorrat; seinen Decoder umzustellen hielte die Oberfläche spürbar an
+            if (old?.Loop != null || d.Loop != null) _prev.Command("stop");
             Configure(_prev, item, d, withAudio: false, paused: false);
         }
 
