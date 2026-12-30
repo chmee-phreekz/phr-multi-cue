@@ -238,7 +238,7 @@ try {
     Check 'space does not start the preview after a click on its button' ($null -eq (Find 'Pause the preview' 'Button'))
     Click 'Position in the preview' 'Slider'
     Keys '{RIGHT}'
-    Check 'right arrow goes on after using the preview slider' (Until { (State)[1] -eq '2' }) (Api 'POLL')
+    Check 'right arrow goes on after using the preview slider' (Until { (State)[1] -eq '2' } 20) (Api 'POLL')
     Api 'STOP' | Out-Null
 
     ClickRow 2

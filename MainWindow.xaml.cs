@@ -826,7 +826,8 @@ public sealed partial class MainWindow : Window
         if (_listDragging && e.Key == Key.Escape) { e.Handled = true; EndReorder(keep: false); return; }
 
         // Eingabe in Textfeldern/Auswahlfeldern nicht stören (Pfeiltasten gehören dort dem Feld)
-        bool editing = e.OriginalSource is TextBox or ComboBox or ComboBoxItem or Slider;
+        // Regler zählen nicht dazu: Links/Rechts schalten immer die Ausgabe, ein Regler folgt weiter Hoch/Runter
+        bool editing = e.OriginalSource is TextBox or ComboBox or ComboBoxItem;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // mit Alt meldet WPF die Taste als SystemKey
         bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt), ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 

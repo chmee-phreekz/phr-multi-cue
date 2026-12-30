@@ -159,7 +159,7 @@ The image is part of the executable. To use your own, put a PNG as `Assets\File-
 | Delete | Remove the selected item |
 | Ctrl+Z | Undo the last removal |
 
-The control window must have focus. Arrow keys keep their normal function while you are editing a field. After you use the preview with the mouse, the keys act on the output again.
+The control window must have focus. Arrow keys keep their normal function while you are editing a field. Sliders react to the up and down arrows only. After you use the preview with the mouse, the keys act on the output again.
 
 ### Language
 
