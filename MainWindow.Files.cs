@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         if (!_fileTracks.TryGetValue(it, out var track))
         {
             _fileTracks[it] = track = new FileTrack();
-            track.Changes.Message += m => StatusText.Text = $"{ch.Title}: {m}";
+            track.Changes.Message += m => NotifyMinor($"{ch.Title}: {m}");
         }
         var target = new WatchTarget(this, ch);
 
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
                 track.Removed = true;
                 it.IsBusy = false;
                 target.FileRemoved(it);
-                StatusText.Text = $"{ch.Title}: " + Loc.T("File removed: ", "Datei gelöscht: ") + it.Name;
+                Notify($"{ch.Title}: " + Loc.T("File removed: ", "Datei gelöscht: ") + it.Name);
             }
             ch.Engine?.ShowRemoved(it);
             return;
