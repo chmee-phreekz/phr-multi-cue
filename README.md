@@ -28,7 +28,7 @@ Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelera
 
 ## Download
 
-Ready-to-run versions are on the [releases page](https://github.com/chmee-phreekz/win-multi-cue/releases). Unpack the ZIP file into a folder and start `phr-multi-cue.exe`. There is nothing to install, and the PC does not need .NET.
+Ready-to-run versions are on the [releases page](https://github.com/chmee-phreekz/phr-multi-cue/releases). Unpack the ZIP file into a folder and start `phr-multi-cue.exe`. There is nothing to install, and the PC does not need .NET.
 
 | File | Content |
 |---|---|

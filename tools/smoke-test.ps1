@@ -38,7 +38,6 @@ public static class W {
 "Display change: $([W]::Resize(1920, 1080)), now $([Windows.Forms.SystemInformation]::PrimaryMonitorSize)"
 
 New-Item -ItemType Directory $Out -Force | Out-Null
-dotnet tool install dotnet-stack --tool-path "$env:TEMP\ds" | Out-Null
 $Out = (Resolve-Path $Out).Path
 $App = (Resolve-Path $App).Path
 $data = Join-Path $env:APPDATA 'phr-multi-cue'
@@ -60,7 +59,7 @@ function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
     $c.Connect('127.0.0.1', 9300)
     try {
-        $s = $c.GetStream(); $s.ReadTimeout = 5000
+        $s = $c.GetStream(); $s.ReadTimeout = 20000
         $b = [Text.Encoding]::UTF8.GetBytes("$command`n"); $s.Write($b, 0, $b.Length)
         return (New-Object IO.StreamReader $s, ([Text.Encoding]::UTF8)).ReadLine()
     } finally { $c.Close() }
@@ -252,17 +251,13 @@ try {
     Keys '{PGDN}'
     Check 'presenter keys do nothing while the settings are open' ((State)[0] -eq 'NONE') (Api 'POLL')
     Click 'Start sync test'
+    $slowest = 0
     foreach ($i in 1..12) {
-        $w = [Diagnostics.Stopwatch]::StartNew(); $t = try { Api 'OUT0 POLL' } catch { 'no answer' }; Write-Host "$($w.ElapsedMilliseconds) ms: $t"
-        if ($t -eq 'no answer' -and -not $dumped) {
-            $dumped = $true
-            & "$env:TEMP\ds\dotnet-stack.exe" report -p $p.Id | Select-Object -First 90 | ForEach-Object { "STK $_" } | Write-Host
-            $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-            Write-Host "cdb: $(Test-Path $cdb)"
-            if (Test-Path $cdb) { & $cdb -pv -p $p.Id -c '~*kc 28; q' 2>&1 | ForEach-Object { "CDB $_" } | Select-Object -First 1500 | Write-Host }
-        }
-        Start-Sleep -Milliseconds 400
+        $w = [Diagnostics.Stopwatch]::StartNew(); Api 'OUT0 POLL' | Out-Null
+        $slowest = [Math]::Max($slowest, $w.ElapsedMilliseconds); Start-Sleep -Milliseconds 300
     }
+    Write-Host "      slowest API reply during the common start: $slowest ms"
+    Check 'API keeps answering during the common start' ($slowest -lt 4000) "$slowest ms"
     Shot '08b-sync-test'
     Check 'sync test runs on both outputs' (Until { (State 1)[0] -eq 'PLAYING' -and (State 2)[0] -eq 'PLAYING' -and (State 1)[1] -eq '0' } 15) (Api 'OUT0 POLL')
     Click 'Stop sync test'
