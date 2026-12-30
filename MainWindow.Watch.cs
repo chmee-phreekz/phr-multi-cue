@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             _formerWatchFolders.RemoveAll(f => f.Equals(_settings.WatchFolder, StringComparison.OrdinalIgnoreCase));
             _settings.LastWatchedFolder = _settings.WatchFolder;
             var sync = new WatchFolderSync(_formerWatchFolders.Prepend(scanner.Root), MediaProbe.Probe);
-            sync.Message += m => StatusText.Text = Loc.T("Watch folder · ", "Watchfolder · ") + m;
+            sync.Message += m => NotifyMinor(Loc.T("Watch folder · ", "Watchfolder · ") + m);
             _watchSync = sync;
             _watchCts = new CancellationTokenSource();
             _ = WatchLoop(scanner, sync, _watchCts.Token);
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             AppPaths.Log("Watchfolder-Start: " + ex);
-            StatusText.Text = Loc.T("Watch folder: ", "Watchfolder: ") + ex.Message;
+            Notify(Loc.T("Watch folder: ", "Watchfolder: ") + ex.Message);
         }
     }
 
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             catch (Exception ex) { problem = ex.Message; if (problem != lastProblem) AppPaths.Log("Watchfolder: " + ex); }
 
             if (problem != lastProblem && !_closed)
-                StatusText.Text = Loc.T("Watch folder · ", "Watchfolder · ") + (problem == "" ? Loc.T("working again", "wieder in Ordnung") : problem);
+                Notify(Loc.T("Watch folder · ", "Watchfolder · ") + (problem == "" ? Loc.T("working again", "wieder in Ordnung") : problem));
             lastProblem = problem;
 
             try { await Task.Delay(1000, ct); }
@@ -160,6 +160,7 @@ public sealed partial class MainWindow
 
         public void FileReplaced(MediaItem item)
         {
+            _w.RefreshThumb(item);
             _ch.Engine?.FileReplaced(item);
             if (!ReferenceEquals(_ch.Selected, item)) return;
             _ch.Engine?.LoadCue(item);

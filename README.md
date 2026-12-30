@@ -6,7 +6,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.3
+**Version:** 0.9.4
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -22,7 +22,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Watch folder**: files copied into a folder fill the media lists automatically
 - **Missing files**: a "File removed" image replaces files that have been deleted (see [Deleted and changed files](#deleted-and-changed-files))
 - **Output sync test**: starts a test clip on all outputs at the same time (see [Output sync test](#output-sync-test))
-- **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
+- **Timecode** in `hh:mm:ss:ff`, with a large remaining time and what follows it; every output tab shows its own remaining time
 - **USB presenter support** for next and previous
 - **TCP API** for Bitfocus Companion and other controllers, for single outputs or [all outputs at once](#addressing-outputs)
 
@@ -59,30 +59,35 @@ Lists are saved automatically.
 
 ### Media list
 
-Edit values directly in the table:
+Click a row to select it. Only the selected row shows fields for editing; all other rows show plain text.
 
 | Column | Meaning |
 |---|---|
-| Playback | `Loop` or `Once` |
-| At end | After playing once: `Stop` (black), `Pause` (hold the last frame) or `Next` (play the next item, see [Playlists](#playlists)) |
-| Start / End | Start and end time as `hh:mm:ss:ff` |
-| Level | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
-| Mute | Mutes the item's audio |
+| No. | Number for the API, for example `PLAY 3`. Point at a row and click here to play the item. On the output, the row is tinted in the colour of the output |
+| Length | Time between start and end |
+| Format | Resolution and frame rate, or `Audio`; point at it for the codecs |
+| At end | `Loop`, `Stop` (black), `Pause` (hold the last frame) or `Next` (play the next item, see [Playlists](#playlists)) |
+| Start / End | Start and end time as `hh:mm:ss:ff`; `—` means the beginning or end of the file |
+| Level | Mute button and level in dB; use the slider, type a value or use the mouse wheel (0.5 dB steps) |
 
-Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. For videos and audio, you can also set start and end from the current preview position with **Set start** and **Set end**. The bright part of the preview timeline is the part that will play.
 
-**Remove** takes the selected item out of the list and selects the one after it, or the previous one if it was the last. Click it repeatedly to clear a list from any point. Removing the item that is on the output stops playback.
+The thumbnails come from Windows. Files for which Windows has no thumbnail show an icon instead.
+
+**Reorder:** drag a row, or press Alt with the up or down arrow.
+
+**Remove:** click the bin in the selected row or press Delete. The item after it is selected, or the previous one if it was the last, so you can click repeatedly to clear a list from any point. **Undo** in the message at the bottom or Ctrl+Z brings items back one by one. An item that is on the output needs a second click, which also stops playback.
 
 ### Playlists
 
 Set **At end** to `Next`, and the next item in the list starts automatically when this one ends. After the last item, playback continues with the first. If all items are set to `Next`, the whole list runs in an endless loop.
 
-- **Mixing:** each item has its own setting. An item set to `Stop` or `Pause` ends the automatic run there, and an item with **Playback** set to `Loop` repeats until you move on.
+- **Mixing:** each item has its own setting. An item set to `Stop` or `Pause` ends the automatic run there, and an item set to `Loop` repeats until you move on.
 - **End of the list:** every "next" jumps from the last item to the first: `Next` in this column, the button, the presenter and the TCP commands `NEXT` and `PLAY NEXT`. "Previous" stops at the first item. In a list with only one item, "next" starts that item again.
 - **Stills** advance after their display duration.
 - **Missing files** are not skipped: the "File removed" image is shown for 5 seconds, then the list continues (see [Deleted and changed files](#deleted-and-changed-files)).
 - **Skipped items:** files that are being replaced are skipped. The automatic change also skips files that cannot be loaded. If nothing can be played, the output goes black.
-- **Selection:** the automatic change leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The arrow in the list shows the item on the output.
+- **Selection:** the automatic change leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The tinted row in the list is the item on the output.
 - **Transition:** the next item is loaded about 5 seconds before the end. The change is a hard cut; the last frame may stay on screen for a moment.
 - **Older versions:** version 0.8.18 and earlier cannot read lists that contain `Next` and start with an empty list instead. Back up the [data files](#data-files) before going back.
 
@@ -110,7 +115,7 @@ The player checks the files of all lists about once a second, with or without th
 | Paused, or holding the last frame | The current picture stays; the image appears when you resume |
 | Selected | The image appears in the preview |
 
-- **Duration:** the image stays for 5 seconds. Then the item's **At end** setting applies: `Stop`, `Pause` or `Next`. With **Playback** set to `Loop`, it stays until you play something else or the file is back.
+- **Duration:** the image stays for 5 seconds. Then the item's **At end** setting applies: `Stop`, `Pause` or `Next`. With `Loop`, it stays until you play something else or the file is back.
 - **File is back:** the item is available again. A loop that shows the image returns to the file by itself.
 - **Drive or network share unavailable:** a running item is not interrupted while the player can still read it. If it ends early for this reason, the image appears.
 - **API:** `POLL` and `STATUS` report the item as usual. While the image is shown, the times refer to the image.
@@ -125,18 +130,21 @@ The image is `Assets\File-removed.png` next to the executable. You can replace i
 |---|---|
 | Page Down / Right arrow | Play the next item; after the last item, the first |
 | Page Up / Left arrow | Play the previous item |
+| Alt + Up / Down arrow | Move the selected item in the list |
+| Delete | Remove the selected item |
+| Ctrl+Z | Undo the last removal |
 
 The control window must have focus. Arrow keys keep their normal function while you are editing a field.
 
 ### Language
 
-The interface is in English by default. To switch to German, open **Settings** and change **Language / Sprache**. The change applies immediately and does not interrupt playback. TCP commands and replies are the same in both languages.
+The interface is in English by default. To switch to German, open **Settings**, click **General** and change **Language / Sprache**. The change applies immediately and does not interrupt playback. TCP commands and replies are the same in both languages.
 
 ### Multiple outputs
 
-Click the gear button at the right end of the bar above the media list to open **Settings**. Each output has its own tile, where you switch it on and choose its display and audio device. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+Click the gear button at the right end of the bar above the media list to open **Settings**. Under **Outputs**, each output has its own tile, where you switch it on and choose its display and audio device. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
 
-Each output has a fixed number and colour, which appear on its tile in the settings, on its tab and next to the program monitor. The frame of the media list has the same colour:
+Each output has a fixed number and colour, which appear on its tile in the settings, on its tab and next to the program monitor. The row of the item on the output is tinted in the same colour:
 
 | Output | Colour |
 |---|---|
@@ -150,9 +158,11 @@ A selected display or audio device that is currently missing is shown as **Not c
 Two buttons below the tiles help with the setup:
 
 - **Identify** shows a test image on every display in use, until you click the button again or close the settings. It shows the number and colour of the output, a white border, and 4:3 and 2.35:1 frames, all with 2-pixel lines. It follows the current selection, even before you save. If several outputs use the same display, all their numbers appear. Playback continues underneath. Test windows show no image.
-- **Restart for changes** saves the settings and restarts the app. The watch folder stays on or off as set in the dialog. If an item is active on an output, click a second time to confirm, because the restart interrupts all outputs.
+- **Start sync test** plays a test clip on all outputs (see [Output sync test](#output-sync-test)).
 
-Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs). Changes to the settings take effect after a restart, except for the language and the watch folder.
+Changes to outputs, hardware acceleration and the API need a restart; language and watch folder apply when you save. If a restart is needed, the dialog offers **Save and restart** in addition to **Save**. The watch folder stays on or off as set in the dialog. If an item is active on an output, click a second time to confirm, because the restart interrupts all outputs.
+
+Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs).
 
 ### Watch folder
 
@@ -170,11 +180,11 @@ av-multi-cue.exe --watchfolder [path] enable
 | `--watchfolder enable` | Switches the watch folder on with the saved folder |
 | `--watchfolder disable` | Leaves it off, as without the parameter |
 
-The path must be a full path; use quotation marks if it contains spaces. If the parameter is wrong, the watch folder stays off, and the reason appears in the status line and in `error.log`. If the folder is not available yet, for example a network drive after signing in, the app waits for it.
+The path must be a full path; use quotation marks if it contains spaces. If the parameter is wrong, the watch folder stays off, and the reason appears in a message and in `error.log`. If the folder is not available yet, for example a network drive after signing in, the app waits for it.
 
 If you switch on a different folder than last time, the items of the previous folder are removed from the lists.
 
-While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber in the middle of the title bar. It does not blink, and it stays on if the folder is temporarily unavailable; the status line reports that.
+While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber in the middle of the title bar. It does not blink, and it stays on if the folder is temporarily unavailable; a message reports that.
 
 | Folder content | Result |
 |---|---|
@@ -189,7 +199,7 @@ While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber 
 - **Replacing** (same file name) works as described in [Deleted and changed files](#deleted-and-changed-files). A paused loop switches to the new version when you resume.
 - **Unreadable files** are skipped and recorded in `error.log`. If a replacement is unreadable, the item turns red.
 - **Folder unavailable** (for example, a disconnected drive): the lists stay unchanged until it is back.
-- **Remove** only removes the item from the list. It returns if the file changes, is copied in again, or the watch folder is switched on again.
+- **Removing** an item only takes it out of the list. It returns if the file changes, is copied in again, or the watch folder is switched on again.
 
 A renamed file counts as a new file and starts with default settings.
 
@@ -322,7 +332,8 @@ Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\M
 | `MainWindow.ApiAll.cs` | API commands for all outputs (`OUT0`) |
 | `MainWindow.Files.cs` | Checks the files of all lists for deletion and changes |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
-| `MainWindow.SyncTest.cs` | Output sync test in the settings |
+| `MainWindow.SyncTest.cs` | Output sync test |
+| `MainWindow.Notify.cs`, `MainWindow.Thumbs.cs` | Messages, undo and thumbnails |
 | `Api/` | TCP server and `LIST` replies |
 | `Engine/` | Playback engine, output windows, output channels and watch folder |
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
@@ -344,7 +355,7 @@ The common start of the sync test has been measured on Linux with the playback e
 
 `OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
 
-The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. So did switching the watch folder on and off, the `--watchfolder` parameter, and its state after a normal start and after **Restart for changes**, with dummy test files and a stand-in for the media analysis. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
+The user interface of version 0.9.4 has been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, in windows of 1160, 1500 and 1900 pixels width. The playback engine, media analysis, displays, audio devices and thumbnails were replaced by stand-ins. Selecting, playing, pausing, editing all values, removing with undo, reordering, switching outputs, all pages of the settings, saving, the sync test buttons, the watch folder, switching to English, and a selection of API commands worked. Uno does not shorten long names, so this could not be checked. The restart, the `--watchfolder` parameter and the content of the identify image were tested in the same way in earlier versions. The appearance on Windows may differ slightly.
 
 Playlists have been tested on Linux with the complete app on Uno Platform, the playback engine, libmpv and small clips, without video windows, sound or hardware decoding: automatic changes, the jump from the last item to the first, stills, missing and broken files, and `NEXT`, `PREV` and `OUT0 NEXT` over TCP. A preloaded item started within a few milliseconds after the player had detected the end, which it checks every 40 ms. Windows, HDMI audio and 4K have not been tested.
 
@@ -359,24 +370,28 @@ When you first build and run it, check:
 - the complete build, including XAML
 - the app logo in the title bar, the taskbar and Alt+Tab, and on `av-multi-cue.exe` in Explorer
 - the first start under the new name: settings and all media lists from `%AppData%\MediaPlayerRegie` are there
-- the position of the video monitors with display scaling and several displays
+- the position of the video monitors with display scaling and several displays, and while you resize the window
+- the **At end** menu, tooltips and lists near the monitors: they must open above the video
+- thumbnails in the list for your formats, and long file names: they are shortened and the columns stay aligned
+- the level slider and dragging rows in the list, with mouse and touch
+- the keys Delete, Ctrl+Z and Alt with the arrow keys
 - switching between items without flashes or black frames
 - stopping, pausing and looping at the configured start and end times
 - seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
-- changing the start, end or `Playback` of an item while it is looping
+- changing the start, end or **At end** setting of an item while it is looping
 - several outputs running at once, each with its own audio device
 - **Identify** with several displays: the image fills the right display without a border or taskbar, stays above running playback, and disappears again
-- **Restart for changes**: the app comes back with the new outputs, and the API answers again
+- **Save and restart**: the app comes back with the new outputs, and the API answers again
 - the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
 - choosing a watch folder in the settings dialog, and switching it on and off without losing the folder
 - starting with `--watchfolder "<path>" enable` from a shortcut or the Task Scheduler, and starting without it: the watch folder is off
-- **Restart for changes** with the watch folder on: it is on again afterwards
+- **Save and restart** with the watch folder on: it is on again afterwards
 - **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
-- clicking **Remove** several times in a row: the next item is highlighted and shown in the preview each time
+- clicking the bin several times in a row: the next item is highlighted and shown in the preview each time
 - a playlist with **At end** set to `Next`: the changes between items, the jump from the last item to the first, and sound over HDMI
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
-- switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
+- switching the language while an item is playing: all labels change
 - copying large files into the watch folder, and that they only appear when complete
 - deleting a file in Explorer while it is playing, looping, paused, preloaded or shown in the preview: Windows allows it, and the "File removed" image appears full screen
 - replacing a file in the same situations, with and without the watch folder
@@ -395,10 +410,10 @@ The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) 
 To run the test:
 
 1. Set the displays to 50 or 100 Hz. At other refresh rates, frames stay on screen for different lengths of time.
-2. Open **Settings** and click **Start on all outputs** under **Output sync test**. The clip replaces whatever is playing on the active outputs, and hidden outputs are shown. The main display is not used.
+2. Open **Settings** and click **Start sync test** under **Outputs**. The clip replaces whatever is playing on the active outputs, and hidden outputs are shown. The main display is not used.
 3. Film the displays in one shot in slow motion (240 fps) and compare the white markers in a still from the recording. Each segment of difference is 20 ms.
 4. Repeat after 10 and 60 minutes. The clip keeps looping after you close the settings. The difference right after the start is the start offset; any change after that is drift.
-5. Click **Stop test** in the settings, or play any other item.
+5. Click **Stop sync test** in the settings, or play any other item.
 
 All outputs load the clip first and run it briefly, muted and out of sight, to wake up the audio devices. Then they start together. If one of them does not get ready in time, none starts. The outputs are not kept in sync after the start.
 

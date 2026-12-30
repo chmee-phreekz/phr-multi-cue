@@ -1,8 +1,10 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using AvMultiCue.Helpers;
+using Microsoft.UI.Xaml.Media;
 
 namespace AvMultiCue.Models;
 
@@ -98,18 +100,40 @@ public sealed class MediaItem : INotifyPropertyChanged
     /// <summary>Die Datei wird gerade überschrieben (Watchfolder) und ist noch nicht vollständig.</summary>
     [JsonIgnore] public bool IsBusy { get; set; }
 
+    // ---------- Darstellung in der Liste (nicht persistiert) ----------
+    // Diese Werte melden nur sich selbst: "alles geändert" würde ein Textfeld zurücksetzen, in das gerade getippt wird.
+    private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
+    {
+        if (Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+
+    private int _number, _output;
+    /// <summary>Position in der Liste ab 1, wie im API-Befehl PLAY.</summary>
+    [JsonIgnore] public int Number { get => _number; set => Set(ref _number, value); }
+    /// <summary>Output, zu dessen Liste der Eintrag gehört; bestimmt die Farbe der aktiven Zeile.</summary>
+    [JsonIgnore] public int Output { get => _output; set => Set(ref _output, value); }
+
+    private bool _selected, _hovered, _askRemove;
+    /// <summary>Nur die gewählte Zeile zeigt Eingabefelder.</summary>
+    [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    [JsonIgnore] public bool IsHovered { get => _hovered; set => Set(ref _hovered, value); }
+    /// <summary>Entfernen wartet auf den zweiten Klick, weil das Medium gerade auf Sendung ist.</summary>
+    [JsonIgnore] public bool AskRemove { get => _askRemove; set => Set(ref _askRemove, value); }
+
+    private ImageSource? _thumb;
+    [JsonIgnore] public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
+
     // ---------- Abgeleitet ----------
     [JsonIgnore] public double FpsSafe => Fps > 0 ? Fps : 25;
     [JsonIgnore] public double EndEff => (EndSec <= 0 || EndSec > Duration) ? Duration : EndSec;
     [JsonIgnore] public string Name => System.IO.Path.GetFileName(Path);
     [JsonIgnore] public bool IsActive => State != PlayState.None;
-    [JsonIgnore] public bool IsOnce => Mode == LoopMode.Once;
-    [JsonIgnore] public int ModeIndex => (int)Mode;
-    [JsonIgnore] public int EndActionIndex => (int)EndAction;
-
     [JsonIgnore] public string DurationText => Timecode.Format(Duration, FpsSafe);
 
-    [JsonIgnore] public string MuteText => !HasAudio ? "–" : (Muted ? "Mute" : Loc.T("Sound", "Ton"));
+    /// <summary>Tatsächlich gespielte Länge zwischen Start und Ende.</summary>
+    [JsonIgnore] public string LengthText => Timecode.Format(EndEff - StartSec, FpsSafe);
 
     [JsonIgnore] public string CodecText
     {
@@ -122,24 +146,28 @@ public sealed class MediaItem : INotifyPropertyChanged
         }
     }
 
-    [JsonIgnore] public string ResolutionText =>
-        !HasVideo ? "–"
+    [JsonIgnore] public string FormatText =>
+        IsMissing ? Loc.T("File missing", "Datei fehlt")
+        : !HasVideo ? "Audio"
         : IsImage ? string.Format(CultureInfo.InvariantCulture, "{0}×{1}", Width, Height)
         : string.Format(CultureInfo.InvariantCulture, "{0}×{1} @ {2:0.##}", Width, Height, Fps);
 
-    [JsonIgnore] public string AudioText => HasAudio ? Loc.T("Yes", "Ja") : Loc.T("No", "Nein");
-    [JsonIgnore] public string ModeText => Mode == LoopMode.Loop ? "Loop" : Loc.T("Once", "Einmal");
-    [JsonIgnore] public string EndActionText =>
-        Mode == LoopMode.Loop ? "–" : EndAction.ToString();
     [JsonIgnore] public string StartText => Timecode.Format(StartSec, FpsSafe);
     [JsonIgnore] public string EndText => Timecode.Format(EndEff, FpsSafe);
     [JsonIgnore] public string VolumeText => string.Format(CultureInfo.InvariantCulture, "{0:+0.0;-0.0;0.0} dB", VolumeDb);
 
-    [JsonIgnore] public string StateText => State switch
+    /// <summary>Loop, sonst die Aktion am Ende. Beides zusammen ist in der Liste eine Auswahl.</summary>
+    [JsonIgnore] public string AtEndText => Mode == LoopMode.Loop ? "Loop" : EndAction switch
     {
-        PlayState.Playing => "▶",
-        PlayState.Paused => "❚❚",
-        PlayState.Held => "■",
-        _ => ""
+        EndAction.Stop => "Stop",
+        EndAction.Pause => "Pause",
+        _ => Loc.T("Next", "Weiter")
     };
+
+    // Zeilen ohne Eingabefelder zeigen nur, was vom Üblichen abweicht
+    [JsonIgnore] public bool HasOwnStart => StartSec > 0.0005;
+    [JsonIgnore] public bool HasOwnEnd => EndEff < Duration - 0.001;
+    [JsonIgnore] public string StartRestText => HasOwnStart ? StartText : "—";
+    [JsonIgnore] public string EndRestText => HasOwnEnd ? EndText : "—";
+    [JsonIgnore] public string VolumeRestText => !HasAudio ? "—" : Muted ? Loc.T("Muted", "Stumm") : VolumeText;
 }
