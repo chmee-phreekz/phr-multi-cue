@@ -47,7 +47,7 @@ internal sealed class MpvPlayer : IDisposable
     }
 
     public bool SetProperty(string name, string value) =>
-        _h != IntPtr.Zero && MpvNative.mpv_set_property_string(_h, name, value) >= 0;
+        _h != IntPtr.Zero && (Deferred ? CommandAsync("set", name, value) : MpvNative.mpv_set_property_string(_h, name, value)) >= 0;
 
     public string? GetString(string name)
     {
@@ -72,7 +72,16 @@ internal sealed class MpvPlayer : IDisposable
         return s switch { "yes" => true, "no" => false, _ => null };
     }
 
-    public int Command(params string[] args) => Send(args, MpvNative.mpv_command);
+    public int Command(params string[] args) => Deferred ? CommandAsync(args) : Send(args, MpvNative.mpv_command);
+
+    /// <summary>
+    /// Für die Monitore: Befehle und Einstellungen kehren sofort zurück, mpv arbeitet sie der Reihe nach ab. Ein Player, der
+    /// gerade lädt oder dekodiert, hält so weder die Oberfläche noch das Umschalten der Ausgabe auf.
+    /// </summary>
+    public bool Deferred { get; set; }
+
+    /// <summary>Eine Datei wird geladen, ihr erstes Bild steht noch nicht. Abfragen würden solange warten.</summary>
+    public bool Loading { get; private set; }
 
     private bool _loading;   // loadfile ist abgeschickt, die neue Datei aber noch nicht an der Reihe
 
@@ -84,7 +93,7 @@ internal sealed class MpvPlayer : IDisposable
     {
         _loading = true;
         DrainEvents();
-        _loading = true;
+        _loading = Loading = true;
         Command("loadfile", url, "replace");
     }
 
@@ -118,6 +127,7 @@ internal sealed class MpvPlayer : IDisposable
         int err = Marshal.ReadInt32(ev, 4);
         if (id == EvStartFile) _loading = false;
         if (_loading && id is (EvEndFile or EvFileLoaded or EvPlaybackRestart)) return (id, err);
+        if (id is EvEndFile or EvPlaybackRestart) Loading = false;
         if (id == EvEndFile)
         {
             var data = Marshal.ReadIntPtr(ev, 16);

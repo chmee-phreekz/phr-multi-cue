@@ -123,6 +123,7 @@ internal sealed class PlaybackEngine : IDisposable
 
         _prev = CreatePlayer(programMonitorHandle, withAudio: false);
         _cue = CreatePlayer(cueHandle, withAudio: false);
+        _prev.Deferred = _cue.Deferred = true;
         _prev.FileLoaded += () =>
         {
             if (Current == null || _prev == null || _live == null) return;
@@ -225,7 +226,11 @@ internal sealed class PlaybackEngine : IDisposable
         var d = new Deck { Index = index, Player = CreatePlayer(handle, withAudio: true) };
         d.Player.FileLoaded += () => OnDeckLoaded(d);
         d.Player.FileEnded += (reason, error) => OnDeckFileEnded(d, reason, error);
-        d.Player.PlaybackRestarted += () => d.FrameReady = d.Loaded;
+        d.Player.PlaybackRestarted += () =>
+        {
+            d.FrameReady = d.Loaded;
+            if (d.FrameReady && ReferenceEquals(_pendingTake, d)) CompleteTake(d);
+        };
         return d;
     }
 
@@ -235,7 +240,6 @@ internal sealed class PlaybackEngine : IDisposable
         d.Loaded = true;
         d.LoadedAt = DateTime.UtcNow;
         if (d.Item != null) ApplyLoop(d.Player, d.Item, d); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
-        if (ReferenceEquals(_pendingTake, d)) CompleteTake(d);
     }
 
     private void OnDeckFileEnded(Deck d, int reason, int error)
@@ -431,7 +435,7 @@ internal sealed class PlaybackEngine : IDisposable
             LoadDeck(sb, item, paused: true);
 
         _pendingTake = sb;
-        if (sb.Loaded) CompleteTake(sb);
+        if (sb.FrameReady) CompleteTake(sb);   // sonst, sobald das erste Bild steht; bis dahin läuft das alte Medium weiter
         return true;
     }
 
@@ -901,7 +905,7 @@ internal sealed class PlaybackEngine : IDisposable
             {
                 c.SetProperty("start", "0");
                 c.SetProperty("end", "none");
-                c.Command("loadfile", RemovedImage, "replace");
+                c.Load(RemovedImage);
             }
             else c.Command("stop");
             return;
@@ -915,7 +919,7 @@ internal sealed class PlaybackEngine : IDisposable
         c.SetProperty("loop-file", "no");
         c.SetProperty("end", "none");
         c.SetProperty("start", it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
-        c.Command("loadfile", it.Path, "replace");
+        c.Load(it.Path);
     }
 
     public void CueTogglePlay()
@@ -961,6 +965,8 @@ internal sealed class PlaybackEngine : IDisposable
         if (_prev == null || _live == null) return;
         foreach (var d in _decks) d.Player.DrainEvents();   // kann CompleteTake auslösen
         _prev.DrainEvents();
+        // Notnagel, falls mpv das erste Bild nicht meldet
+        if (_pendingTake is { Loaded: true } late && (DateTime.UtcNow - late.LoadedAt).TotalSeconds > 2) CompleteTake(late);
 
         var o = _out; var p = _prev; var live = _live;
         if (o == null || live == null) return;
@@ -969,7 +975,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (c != null)
         {
             c.DrainEvents();
-            if (CueItem != null)
+            if (CueItem != null && !c.Loading)
             {
                 double? cp = c.GetDouble("time-pos");
                 if (cp.HasValue) CuePositionSec = cp.Value;
@@ -1121,7 +1127,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void SyncPreview(double? outPos)
     {
         var p = _prev;
-        if (p == null || !outPos.HasValue) return;
+        if (p == null || p.Loading || !outPos.HasValue) return;
         if ((DateTime.UtcNow - _lastSync).TotalMilliseconds < 100) return;
         _lastSync = DateTime.UtcNow;
 
