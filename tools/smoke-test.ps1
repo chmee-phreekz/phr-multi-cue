@@ -53,7 +53,7 @@ function Shot([string]$name) {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp)
     try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { Write-Host "Screenshot: $_" }
-    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); if ($name -match '^(02|04|12|14)') { Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))" }; $g.Dispose(); $bmp.Dispose()
+    $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
@@ -161,14 +161,6 @@ try {
     Check 'app starts and answers on port 9300' (Start-App)
     Start-Sleep 2
     Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
-    [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 1
-    Api 'PLAY 4' | Out-Null; Start-Sleep 3; Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
-    Click 'T-10'
-    foreach ($i in 1..32) { $w = [Diagnostics.Stopwatch]::StartNew(); $s = Api 'POLL'; Write-Host "DIAG $($w.ElapsedMilliseconds) ms $s"; Start-Sleep -Milliseconds 500 }
-    $d = @(Get-Content "$env:TEMP\diag.txt"); $at = [Array]::IndexOf($d, ($d | Where-Object { $_ -like '*seek*' } | Select-Object -First 1))
-    $d[($at - 10)..($at + 90)] | ForEach-Object { "DG $_" }
-    Get-ChildItem "$env:TEMP\mpv1-*.txt" | ForEach-Object { "ML ===== $($_.Name)"; Get-Content $_ -Encoding UTF8 | Where-Object { $_ -notmatch 'edl://' } | Select-Object -Last 90 | ForEach-Object { "ML " + $_.Substring(0, [Math]::Min(170, $_.Length)) } }
-    exit 1
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
     Start-Sleep 1
@@ -228,7 +220,8 @@ try {
     Check 'T-10 while paused' ((State)[0] -eq 'PAUSED' -and (State)[5] -eq '00:00:10:00') (Api 'POLL')
     Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
     Click 'T-10'
-    Check 'T-10 in a loop, which then goes on' ((Until { (State)[5] -ge '00:00:08:00' -and (State)[5] -le '00:00:10:00' } 2) -and (Until { (State)[5] -ge '00:00:15:00' } 14)) (Api 'POLL')
+    # Without a graphics card the video runs several times slower than real time here
+    Check 'T-10 in a loop, which then goes on' ((Until { (State)[5] -ge '00:00:08:00' -and (State)[5] -le '00:00:10:00' } 2) -and (Until { (State)[5] -ge '00:00:15:00' } 80)) (Api 'POLL')
 
     # Next out of a running loop, with another item in the preview: the switch must be immediate and leave the preview alone
     ClickRow 1; Start-Sleep 1; Click 'Play'; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 5
