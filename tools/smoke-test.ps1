@@ -212,6 +212,15 @@ try {
     Check 'presenter key Page Up goes back' (Until { (State)[1] -eq '1' }) (Api 'POLL')
     Keys '{RIGHT}'
     Check 'right arrow goes on' (Until { (State)[1] -eq '2' }) (Api 'POLL')
+
+    # After using the preview, keys must still act on the output and not on the preview
+    Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null
+    Click 'Play the preview'; Start-Sleep -Milliseconds 700; Click 'Pause the preview'; Start-Sleep -Milliseconds 300
+    Keys ' '; Start-Sleep -Milliseconds 500
+    Check 'space does not start the preview after a click on its button' ($null -eq (Find 'Pause the preview' 'Button'))
+    Click 'Preview position' 'Slider'
+    Keys '{RIGHT}'
+    Check 'right arrow goes on after using the preview slider' (Until { (State)[1] -eq '2' }) (Api 'POLL')
     Api 'STOP' | Out-Null
 
     ClickRow 2
