@@ -223,6 +223,14 @@ try {
     Keys '{DOWN}{ENTER}'
     Check 'At end menu: Loop' (Until { (Saved)[1].Mode -eq 'Loop' }) (Saved)[1].Mode
 
+    # Released right after the last step: the row must still land under the mouse pointer
+    $a = Row 1; $b = Row 3
+    foreach ($step in @(@($a, $b, 'b.mp4,still.png,a.mp4,c.mp4,gone.mp4', 'down'), @($b, $a, 'a.mp4,b.mp4,still.png,c.mp4,gone.mp4', 'up'))) {
+        MoveTo ($step[0].X + 180) ($step[0].Y + 22); Down
+        MoveTo ($step[0].X + 180) ($step[0].Y + 34); Start-Sleep -Milliseconds 300
+        [W]::SetCursorPos([int]($step[1].X + 180), [int]($step[1].Y + 22)) | Out-Null; Up
+        Check "quick drag $($step[3])" (Until { (Names) -eq $step[2] }) (Names)
+    }
     $before = Names
     $a = Row 1; $b = Row 3
     MoveTo ($a.X + 180) ($a.Y + 22); Down
