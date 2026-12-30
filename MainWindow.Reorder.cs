@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     private void ListArea_MouseMove(object sender, MouseEventArgs e)
     {
         if (_dragItem == null || _view == null) return;
-        if (e.LeftButton != MouseButtonState.Pressed) { EndReorder(keep: true); return; }
+        if (e.LeftButton != MouseButtonState.Pressed) { DropDragged(); return; }
         if (!_listDragging)
         {
             if (Math.Abs(e.GetPosition(ListArea).Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance * 1.5) return;
@@ -63,12 +63,26 @@ public sealed partial class MainWindow
     private void ListArea_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (_listDragging) e.Handled = true;
-        EndReorder(keep: true);
+        DropDragged();
     }
 
     private void ListArea_LostCapture(object sender, MouseEventArgs e)
     {
         if (e.OriginalSource == ListArea) EndReorder(keep: true);
+    }
+
+    /// <summary>
+    /// Losgelassen: Unter Last fasst Windows Mausbewegungen zusammen, die letzte kommt dann erst mit dem Loslassen an.
+    /// Deshalb die Zeile noch an die endgültige Stelle setzen.
+    /// </summary>
+    private void DropDragged()
+    {
+        if (_listDragging)
+        {
+            MediaList.UpdateLayout();
+            MoveDragged();
+        }
+        EndReorder(keep: true);
     }
 
     private void MoveDragged()
