@@ -2,6 +2,8 @@
 bin/
 obj/
 artifacts/
+package/
+test-results/
 
 # IDE / user files
 .vs/
@@ -12,6 +14,7 @@ artifacts/
 
 # libmpv is supplied separately (see README)
 libmpv/*.dll
+libmpv/licenses/
 
 # OS
 Thumbs.db

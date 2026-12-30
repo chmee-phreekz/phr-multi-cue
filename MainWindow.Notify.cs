@@ -2,17 +2,16 @@ using System;
 using System.Collections.Generic;
 using PhrMultiCue.Helpers;
 using PhrMultiCue.Models;
-using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Threading;
 
 namespace PhrMultiCue;
 
 // Kurze Meldungen über der Liste. Sie verdecken nie die Monitore, denn diese liegen als native Fenster darüber.
 public sealed partial class MainWindow
 {
-    private DispatcherQueueTimer? _toastTimer;
+    private DispatcherTimer? _toastTimer;
     private readonly Stack<Action> _undo = new();   // je Entfernen ein Schritt, auch über Strg+Z
     private bool _toastOffersUndo;
 
@@ -26,12 +25,11 @@ public sealed partial class MainWindow
         ToastBtn.Content = Loc.T("Undo", "Rückgängig");
         ToastBtn.Visibility = offerUndo ? Visibility.Visible : Visibility.Collapsed;
         Toast.Visibility = Visibility.Visible;
-        FrameworkElementAutomationPeer.FromElement(ToastText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        UIElementAutomationPeer.FromElement(ToastText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
         if (_toastTimer == null)
         {
-            _toastTimer = DispatcherQueue.CreateTimer();
-            _toastTimer.IsRepeating = false;
+            _toastTimer = new DispatcherTimer();
             _toastTimer.Tick += (_, _) => HideToast();
         }
         _toastTimer.Stop();
@@ -49,6 +47,7 @@ public sealed partial class MainWindow
 
     private void HideToast()
     {
+        _toastTimer?.Stop();
         CancelAskRemove();
         _toastOffersUndo = false;
         Toast.Visibility = Visibility.Collapsed;

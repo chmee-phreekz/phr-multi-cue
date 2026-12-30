@@ -12,8 +12,6 @@ namespace PhrMultiCue;
 // Sync-Test: startet den mitgelieferten Testclip aus den Einstellungen auf allen aktiven Outputs gemeinsam
 public sealed partial class MainWindow
 {
-    private static string SyncClipPath => Path.Combine(AppContext.BaseDirectory, "TestMedia", "Sync-Test_1080p50_20s.mp4");
-
     private bool _syncStarting;
 
     private bool SyncTestRunning => _channels.Any(c => c.SyncItem != null && ReferenceEquals(c.Engine?.Current, c.SyncItem));
@@ -21,7 +19,7 @@ public sealed partial class MainWindow
     /// <summary>Liefert die Meldung für den Einstellungsdialog.</summary>
     private async Task<string> StartSyncTest()
     {
-        var path = SyncClipPath;
+        var path = BundledFiles.SyncClip;
         if (!File.Exists(path)) return Loc.T("Test clip not found: ", "Testclip nicht gefunden: ") + path;
 
         var (probe, error) = await Task.Run(() => MediaProbe.Probe(path));

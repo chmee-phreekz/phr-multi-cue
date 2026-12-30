@@ -1,9 +1,7 @@
 using System;
-using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Windows.UI;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace PhrMultiCue.Helpers;
 
@@ -47,7 +45,8 @@ internal static class OutputBadge
             Foreground = new SolidColorBrush((number - 1) % Colors.Length == 3 ? DarkText : LightText),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            TextLineBounds = TextLineBounds.Tight
+            // In der Zeile sitzen Ziffern etwas unter der Mitte; das gleicht der Rand aus
+            Margin = new Thickness(0, -0.13 * fontSize, 0, 0)
         }
     };
 
@@ -55,7 +54,7 @@ internal static class OutputBadge
     public static Grid CreateLogo(double tileHeight)
     {
         double tileWidth = Math.Round(tileHeight * 16 / 9), gap = Math.Round(tileHeight * 0.18);
-        var logo = new Grid { RowSpacing = gap, ColumnSpacing = gap };
+        var logo = new Grid();
         for (int i = 0; i < 2; i++)
         {
             logo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -64,6 +63,7 @@ internal static class OutputBadge
         for (int i = 0; i < 4; i++)
         {
             var tile = Create(i + 1, tileWidth, tileHeight, tileHeight * 0.85);
+            tile.Margin = new Thickness(i % 2 * gap, i / 2 * gap, 0, 0);
             Grid.SetRow(tile, i / 2);
             Grid.SetColumn(tile, i % 2);
             logo.Children.Add(tile);

@@ -9,8 +9,7 @@ using PhrMultiCue.Helpers;
 using PhrMultiCue.Models;
 using PhrMultiCue.Mpv;
 using PhrMultiCue.Native;
-using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
+using System.Windows.Threading;
 
 namespace PhrMultiCue.Engine;
 
@@ -27,7 +26,7 @@ internal sealed class PlaybackEngine : IDisposable
     private readonly int _number;
     private OutputWindow? _form;
     private ScreenInfo? _screen;
-    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private MpvPlayer? _out;    // Player des aktiven (vorderen) Decks
     private MpvPlayer? _prev;   // Program-Monitor (stumme Spiegelung der Ausgabe)
     private MpvPlayer? _cue;    // Preview-Monitor (gewähltes Medium, zum Einrichten von Start/Ende)
@@ -69,8 +68,8 @@ internal sealed class PlaybackEngine : IDisposable
 
     private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
 
-    /// <summary>Ersatzbild "File removed", liegt neben der EXE.</summary>
-    private static string RemovedImage => Path.Combine(AppContext.BaseDirectory, "Assets", "File-removed.png");
+    /// <summary>Ersatzbild "File removed".</summary>
+    private static string RemovedImage => BundledFiles.RemovedImage;
     /// <summary>So lange steht das Ersatzbild, dann gilt die Einstellung "Am Ende" des Mediums. Im Loop bleibt es stehen.</summary>
     public const double RemovedSeconds = 5;
 
@@ -124,7 +123,8 @@ internal sealed class PlaybackEngine : IDisposable
         _cue = CreatePlayer(cueHandle, withAudio: false);
         _prev.FileLoaded += () => { if (Current != null && _prev != null && _live != null) ApplyLoop(_prev, Current, _live); };
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        // Normal: Die Vorgabe "Background" käme erst nach Eingaben und Zeichnen der Oberfläche dran
+        _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(40) };
         _timer.Tick += (_, _) => OnTick();
         _timer.Start();
     }
@@ -321,12 +321,12 @@ internal sealed class PlaybackEngine : IDisposable
     /// <summary>Holt fehlende Loop-Daten im Hintergrund nach und stellt danach auf den nahtlosen Loop um.</summary>
     private void RequestLoopData(MediaItem it)
     {
-        if (_dispatcher is not { } dq || !_loopDataRequested.Add(it.Path)) return;
+        if (!_loopDataRequested.Add(it.Path)) return;
         var stamp = it.Stamp;
         Task.Run(() =>
         {
             var data = MediaProbe.LoopData(it);
-            dq.TryEnqueue(() =>
+            _dispatcher.BeginInvoke(() =>
             {
                 if (data == null || _form == null || it.FileStart != null || it.Stamp != stamp) return;
                 (it.FileStart, it.VideoEnd) = data.Value;
@@ -1109,7 +1109,7 @@ internal sealed class PlaybackEngine : IDisposable
         Current = null;
         State = PlayState.None;
 
-        var decks = _decks; var p = _prev; var c = _cue; var f = _form; var dq = _dispatcher;
+        var decks = _decks; var p = _prev; var c = _cue; var f = _form;
         _decks = Array.Empty<Deck>(); _live = null; _pendingTake = null; _together = null;
         _out = null; _prev = null; _cue = null; _form = null;
         CueItem = null;
@@ -1127,7 +1127,7 @@ internal sealed class PlaybackEngine : IDisposable
         }).ContinueWith(_ =>
         {
             // Ausgabefenster gehört dem UI-Thread: dort zerstören, nachdem mpv fertig ist
-            if (f != null) dq?.TryEnqueue(() => { try { f.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose output: " + ex); } });
+            if (f != null) _dispatcher.BeginInvoke(() => { try { f.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose output: " + ex); } });
         });
     }
 }

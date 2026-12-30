@@ -1,26 +1,21 @@
+using System.Windows;
 using PhrMultiCue.Models;
-using Microsoft.UI.Xaml;
 
 namespace PhrMultiCue;
 
 public partial class App : Application
 {
-    private Window? _window;
-
-    public App()
+    protected override void OnStartup(StartupEventArgs e)
     {
-        InitializeComponent();
+        base.OnStartup(e);
         // Ein Fehler in der Oberfläche darf den laufenden Show-Betrieb nicht beenden.
-        UnhandledException += (_, e) =>
+        DispatcherUnhandledException += (_, x) =>
         {
-            AppPaths.Log("Unbehandelte Ausnahme: " + e.Exception);
-            e.Handled = true;
+            AppPaths.Log("Unbehandelte Ausnahme: " + x.Exception);
+            x.Handled = true;
         };
-    }
-
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
-    {
-        _window = new MainWindow();
-        _window.Activate();
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        MainWindow = new MainWindow();
+        MainWindow.Show();
     }
 }

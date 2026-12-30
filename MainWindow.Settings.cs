@@ -1,21 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using PhrMultiCue.Engine;
 using PhrMultiCue.Helpers;
 using PhrMultiCue.Models;
 using PhrMultiCue.Mpv;
 using PhrMultiCue.Native;
-using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Windows.Storage;
-using Windows.Storage.Pickers;
-using Windows.UI;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace PhrMultiCue;
 
@@ -34,8 +30,8 @@ public sealed partial class MainWindow
 
     private static void SetLabel(Button button, string text, string? glyph)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        if (glyph != null) row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
+        var row = new Stack { Orientation = Orientation.Horizontal, Spacing = 10 };
+        if (glyph != null) row.Children.Add(new FontIcon { Text = glyph, FontSize = 16 });
         row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         button.Content = row;
         AutomationProperties.SetName(button, text);
@@ -49,9 +45,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Zeile, in der das Element an <paramref name="stretch"/> den freien Platz bekommt.</summary>
-    private static Grid Row(int stretch, params FrameworkElement[] children)
+    private static Grid Row(int stretch, params FrameworkElement[] children) => Row(stretch, 10, children);
+
+    private static Grid Row(int stretch, double spacing, params FrameworkElement[] children)
     {
-        var g = new Grid { ColumnSpacing = 10 };
+        var g = new GapGrid { ColumnGap = spacing };
         for (int i = 0; i < children.Length; i++)
         {
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = i == stretch ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -64,7 +62,7 @@ public sealed partial class MainWindow
     /// <summary>Verteilt die Elemente auf gleich breite Spalten.</summary>
     private static Grid Columns(int columns, double spacing, params FrameworkElement[] children)
     {
-        var g = new Grid { ColumnSpacing = spacing, RowSpacing = spacing };
+        var g = new GapGrid { ColumnGap = spacing };
         for (int c = 0; c < columns; c++)
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (int i = 0; i < children.Length; i++)
@@ -72,6 +70,7 @@ public sealed partial class MainWindow
             if (i % columns == 0) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetColumn(children[i], i % columns);
             Grid.SetRow(children[i], i / columns);
+            if (i >= columns) children[i].Margin = new Thickness(0, spacing, 0, 0);
             g.Children.Add(children[i]);
         }
         return g;
@@ -83,16 +82,23 @@ public sealed partial class MainWindow
         FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap
     };
 
-    private static ToggleSwitch Switch(bool on, string name)
+    private static CheckBox Switch(bool on, string name)
     {
-        var toggle = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0, Width = 44, VerticalAlignment = VerticalAlignment.Center };
+        var toggle = new CheckBox { Style = (Style)Application.Current.Resources["SwitchStyle"], IsChecked = on };
         AutomationProperties.SetName(toggle, name);
         return toggle;
     }
 
+    private static TextBox Field(string name, string text)
+    {
+        var box = new TextBox { Style = (Style)Application.Current.Resources["FieldStyle"], Text = text };
+        AutomationProperties.SetName(box, name);
+        return box;
+    }
+
     private static ComboBox ChoiceBox(string name, List<Choice> choices, string value)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40, CornerRadius = new CornerRadius(9) };
+        var box = new ComboBox { Style = (Style)Application.Current.Resources["ChoiceBoxStyle"] };
         AutomationProperties.SetName(box, name);
         foreach (var c in choices) box.Items.Add(new ComboBoxItem { Content = c.Label, Tag = c.Value, IsEnabled = c.Enabled });
         box.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Value == value && c.Enabled));
@@ -118,17 +124,16 @@ public sealed partial class MainWindow
         var badge = OutputBadge.Create(number, 36);
         var name = Label(title, 16, strong: true);
         var toggle = Switch(used, title);
-        var header = Row(1, badge, name, toggle);
-        header.ColumnSpacing = 12;
+        var header = Row(1, 12, badge, name, toggle);
 
         string audioName = Loc.T("Audio", "Ton");
         var screenBox = ChoiceBox($"{title}: Display", WithCurrent(screens, screen), screen);
         var audioBox = ChoiceBox($"{title}: {audioName}", WithCurrent(audio, cfg.AudioDevice), cfg.AudioDevice);
-        var fields = new StackPanel { Spacing = 8 };
+        var fields = new Stack { Spacing = 8 };
         fields.Children.Add(Row(1, Label("Display", width: 52), screenBox));
         fields.Children.Add(Row(1, Label(audioName, width: 52), audioBox));
 
-        var panel = new StackPanel { Spacing = 14 };
+        var panel = new Stack { Spacing = 14 };
         panel.Children.Add(header);
         panel.Children.Add(fields);
         // Feste Mindesthöhe: beim Ein- und Ausschalten verschiebt sich nichts
@@ -136,16 +141,16 @@ public sealed partial class MainWindow
 
         void Update()
         {
-            fields.Visibility = toggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
-            badge.Opacity = name.Opacity = toggle.IsOn ? 1 : 0.45;
-            tile.Background = toggle.IsOn ? OutputBadge.Brush(number, 0x26) : new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF));
+            fields.Visibility = toggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            badge.Opacity = name.Opacity = toggle.IsChecked == true ? 1 : 0.45;
+            tile.Background = toggle.IsChecked == true ? OutputBadge.Brush(number, 0x26) : new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF));
         }
-        toggle.Toggled += (_, _) => { Update(); changed(); };
+        toggle.Click += (_, _) => { Update(); changed(); };
         screenBox.SelectionChanged += (_, _) => changed();
         audioBox.SelectionChanged += (_, _) => changed();
         Update();
 
-        return (tile, () => (toggle.IsOn ? Chosen(screenBox) : "OFF", Chosen(audioBox)));
+        return (tile, () => (toggle.IsChecked == true ? Chosen(screenBox) : "OFF", Chosen(audioBox)));
     }
 
     // ------------------------------------------------------------------ Identify
@@ -184,7 +189,7 @@ public sealed partial class MainWindow
         if (_watchEnabled) start.Arguments = WatchStartOption.Name + " enable";
         try { Process.Start(start)?.Dispose(); }
         catch (Exception ex) { AppPaths.Log("Neustart: " + ex); }
-        Application.Current.Exit();
+        Application.Current.Shutdown();
     }
 
     /// <summary>Alles, was erst nach einem Neustart gilt, als ein Vergleichswert.</summary>
@@ -198,46 +203,36 @@ public sealed partial class MainWindow
     private readonly string _runningKey;
 
     /// <summary>Watchfolder: Schalter und Pfad. Ausschalten behält den Pfad, er muss nicht neu gesucht werden.</summary>
-    private (FrameworkElement View, TextBox Path, ToggleSwitch Enabled) BuildWatchFolderPage()
+    private (FrameworkElement View, TextBox Path, CheckBox Enabled) BuildWatchFolderPage()
     {
         string title = Loc.T("Watch folder", "Watchfolder");
-        var path = new TextBox { Text = _settings.WatchFolder, PlaceholderText = Loc.T("No folder selected", "Kein Ordner gewählt"),
-                                 MinHeight = 40, CornerRadius = new CornerRadius(9), VerticalContentAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(path, title);
+        var path = Field(title, _settings.WatchFolder);
+        Ui.SetPlaceholder(path, Loc.T("No folder selected", "Kein Ordner gewählt"));
         var pick = StyledButton("PillButtonStyle", Loc.T("Browse", "Auswählen"), "\uE8B7");
         pick.Background = Res("RaisedBrush");
         pick.Height = 40;
         var enabled = Switch(_watchEnabled, title);
-        pick.Click += async (_, _) =>
+        pick.Click += (_, _) =>
         {
-            try
+            // Startet unter "Videos", danach merkt sich Windows den zuletzt gewählten Ordner. Die eigene Kennung
+            // trennt das vom Dialog "Medien hinzufügen".
+            var dialog = new Microsoft.Win32.OpenFolderDialog
             {
-                // Startet unter "Videos", danach merkt sich Windows den zuletzt gewählten Ordner. Die eigene Kennung
-                // trennt das vom Dialog "Medien hinzufügen".
-                var picker = new FolderPicker
-                {
-                    SuggestedStartLocation = PickerLocationId.VideosLibrary,
-                    SettingsIdentifier = "Watchfolder"
-                };
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
-                picker.FileTypeFilter.Add("*");
-                var folder = await picker.PickSingleFolderAsync();
-                if (folder == null) return;
-                // Die Videos-Bibliothek selbst hat keinen Pfad: dann den Ordner dahinter nehmen
-                if (!string.IsNullOrEmpty(folder.Path)) path.Text = folder.Path;
-                else if (folder.IsEqual(KnownFolders.VideosLibrary))
-                    path.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-            }
+                Title = title,
+                DefaultDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+                ClientGuid = new Guid("5f0c0a53-6f0c-4bb8-9d6e-1a6f1f6c2c02")
+            };
+            try { if (dialog.ShowDialog(this) == true) path.Text = dialog.FolderName; }
             catch (Exception ex) { AppPaths.Log("Ordnerauswahl: " + ex); }
         };
 
         // Zwei Bilder statt Erklärung: welcher Ordner welche Liste füllt
         static FrameworkElement Fills(string folder, int output) => Row(1,
-            new FontIcon { Glyph = "\uE8B7", FontSize = 18 }, Label(folder),
-            new FontIcon { Glyph = "\uE72A", FontSize = 14, Foreground = MutedText }, OutputBadge.Create(output, 26));
+            new FontIcon { Text = "\uE8B7", FontSize = 18 }, Label(folder),
+            new FontIcon { Text = "\uE72A", FontSize = 14, Foreground = MutedText }, OutputBadge.Create(output, 26));
         static Border Picture(string heading, params FrameworkElement[] rows)
         {
-            var panel = new StackPanel { Spacing = 10 };
+            var panel = new Stack { Spacing = 10 };
             panel.Children.Add(Label(heading, strong: true));
             foreach (var row in rows) panel.Children.Add(row);
             return new Border { Background = Res("ControlBrush"), CornerRadius = new CornerRadius(14), Padding = new Thickness(16), Child = panel };
@@ -245,7 +240,7 @@ public sealed partial class MainWindow
 
         var header = Row(0, Label(title, 16, strong: true),
             new TextBlock { Text = Loc.T("Off after every start", "Nach jedem Start aus"), Foreground = MutedText, FontSize = 14, VerticalAlignment = VerticalAlignment.Center }, enabled);
-        var page = new StackPanel { Spacing = 18 };
+        var page = new Stack { Spacing = 18 };
         page.Children.Add(header);
         page.Children.Add(Row(0, path, pick));
         page.Children.Add(Columns(2, 12,
@@ -258,9 +253,8 @@ public sealed partial class MainWindow
 
     private async void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var window = Root.XamlRoot.Size;
-        double width = Math.Clamp(window.Width - 60, 560, 1000);
-        double height = Math.Clamp(window.Height - 60, 360, 600);
+        double width = Math.Clamp(Shell.ActualWidth - 60, 560, 1000);
+        double height = Math.Clamp(Shell.ActualHeight - 60, 360, 600);
 
         // Display 1 = Hauptdisplay mit der App; Outputs laufen auf Display 2, 3, …
         var screenChoices = new List<Choice> { new(Loc.T("Automatic", "Automatisch"), "") };
@@ -286,17 +280,16 @@ public sealed partial class MainWindow
         var languageChoices = new List<Choice> { new("English", Loc.English), new("Deutsch", Loc.GermanCode) };
 
         var result = SettingsResult.Cancel;
-        ContentDialog? dlg = null;
-        void CloseWith(SettingsResult r) { result = r; dlg?.Hide(); }
+        void CloseWith(SettingsResult r) { result = r; CloseOverlay(); }
 
         // ---- Fußzeile
         var note = new TextBlock { FontSize = 14, Foreground = Res("NoticeBrush"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetLiveSetting(note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var cancel = StyledButton("PillButtonStyle", Loc.T("Cancel", "Abbrechen"));
         var saveOnly = StyledButton("PillButtonStyle", Loc.T("Save", "Speichern"));
         var save = StyledButton("MainButtonStyle", Loc.T("Save", "Speichern"));
         var restart = StyledButton("MainButtonStyle", Loc.T("Save and restart", "Speichern und neu starten"));
-        foreach (var b in new[] { cancel, saveOnly }) { b.Height = 44; b.CornerRadius = new CornerRadius(22); b.Padding = new Thickness(18, 0, 18, 0); b.FontSize = 14; }
+        foreach (var b in new[] { cancel, saveOnly }) { b.Height = 44; Ui.SetRadius(b, new CornerRadius(22)); b.Padding = new Thickness(18, 0, 18, 0); b.FontSize = 14; }
         cancel.Click += (_, _) => CloseWith(SettingsResult.Cancel);
         saveOnly.Click += (_, _) => CloseWith(SettingsResult.Save);
         save.Click += (_, _) => CloseWith(SettingsResult.Save);
@@ -319,7 +312,7 @@ public sealed partial class MainWindow
         // ---- Outputs
         var outputs = new List<(FrameworkElement View, Func<(string Screen, string Audio)> Read)>();
         var identify = StyledButton("PillButtonStyle", Loc.T("Identify", "Identifizieren"), "\uE7F4");
-        ToolTipService.SetToolTip(identify, Loc.T("Shows the number of the output on every display", "Zeigt auf jedem Display die Nummer des Outputs"));
+        identify.ToolTip = Loc.T("Shows the number of the output on every display", "Zeigt auf jedem Display die Nummer des Outputs");
         bool identifying = false;
         void UpdateIdentify()
         {
@@ -341,7 +334,7 @@ public sealed partial class MainWindow
         SetActive(identify, false);
 
         var sync = StyledButton("PillButtonStyle", "");
-        ToolTipService.SetToolTip(sync, Loc.T("Test clip with timecode, flash and beep on all outputs at the same time", "Testclip mit Timecode, Blitz und Beep auf allen Outputs gleichzeitig"));
+        sync.ToolTip = Loc.T("Test clip with timecode, flash and beep on all outputs at the same time", "Testclip mit Timecode, Blitz und Beep auf allen Outputs gleichzeitig");
         void UpdateSync()
         {
             bool running = SyncTestRunning;
@@ -370,10 +363,11 @@ public sealed partial class MainWindow
 
         // ---- Companion, Allgemein
         var apiSwitch = Switch(_settings.ApiEnabled, Loc.T("TCP API", "TCP-API"));
-        var portBox = new NumberBox { Minimum = 1024, Maximum = 65535, Value = _settings.ApiPort, Width = 120, CornerRadius = new CornerRadius(9),
-                                      SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
-        AutomationProperties.SetName(portBox, "Port");
-        int Port() => double.IsNaN(portBox.Value) ? _settings.ApiPort : (int)Math.Clamp(portBox.Value, 1024, 65535);
+        var portBox = Field("Port", _settings.ApiPort.ToString(CultureInfo.InvariantCulture));
+        portBox.Width = 120;
+        portBox.MaxLength = 5;
+        int Port() => int.TryParse(portBox.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? Math.Clamp(port, 1024, 65535) : _settings.ApiPort;
+        portBox.LostFocus += (_, _) => portBox.Text = Port().ToString(CultureInfo.InvariantCulture);
         string hwName = Loc.T("Hardware acceleration", "Hardware-Beschleunigung");
         var hwBox = ChoiceBox(hwName, hwChoices, _settings.HwDec);
         var languageBox = ChoiceBox("Language / Sprache", languageChoices, Loc.German ? Loc.GermanCode : Loc.English);
@@ -384,57 +378,57 @@ public sealed partial class MainWindow
         {
             asked = null;
             note.Text = "";
-            bool needs = RestartKey(outputs.Select(o => o.Read()), Chosen(hwBox), apiSwitch.IsOn, Port()) != _runningKey;
+            bool needs = RestartKey(outputs.Select(o => o.Read()), Chosen(hwBox), apiSwitch.IsChecked == true, Port()) != _runningKey;
             saveOnly.Visibility = restart.Visibility = needs ? Visibility.Visible : Visibility.Collapsed;
             save.Visibility = needs ? Visibility.Collapsed : Visibility.Visible;
         }
         for (int i = 0; i < _settings.Outputs.Count; i++)
             outputs.Add(BuildOutputTile(i + 1, _settings.Outputs[i], screenChoices, audioChoices, () => { Changed(); if (identifying) UpdateIdentify(); }));
-        apiSwitch.Toggled += (_, _) => Changed();
-        portBox.ValueChanged += (_, _) => Changed();
+        apiSwitch.Click += (_, _) => Changed();
+        portBox.TextChanged += (_, _) => Changed();
         hwBox.SelectionChanged += (_, _) => Changed();
 
-        var outputTools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var outputTools = new Stack { Orientation = Orientation.Horizontal, Spacing = 10 };
         outputTools.Children.Add(identify);
         outputTools.Children.Add(sync);
-        var outputPage = new StackPanel { Spacing = 16 };
+        var outputPage = new Stack { Spacing = 16 };
         outputPage.Children.Add(Columns(width >= 820 ? 2 : 1, 12, outputs.Select(o => o.View).ToArray()));
         outputPage.Children.Add(outputTools);
 
         var (watchPage, watchBox, watchSwitch) = BuildWatchFolderPage();
 
-        var apiPage = new StackPanel { Spacing = 18 };
+        var apiPage = new Stack { Spacing = 18 };
         apiPage.Children.Add(Row(0, Label(Loc.T("TCP API", "TCP-API"), 16, strong: true), apiSwitch));
         apiPage.Children.Add(Row(0, Label("Port"), portBox));
 
-        var generalPage = new StackPanel { Spacing = 12 };
+        var generalPage = new Stack { Spacing = 12 };
         generalPage.Children.Add(Row(0, Label("Language / Sprache"), languageBox));
         generalPage.Children.Add(Row(0, Label(hwName), hwBox));
 
         // ---- Navigation
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 0, 28, 0) };
-        var nav = new StackPanel { Spacing = 4 };
+        var scroll = new ScrollViewer { Style = (Style)Application.Current.Resources["ScrollStyle"], VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 0, 28, 0) };
+        var nav = new Stack { Spacing = 4 };
         nav.Children.Add(new TextBlock { Text = Loc.T("Settings", "Einstellungen"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 0, 14) });
         var navButtons = new List<Button>();
         void AddPage(string glyph, string text, FrameworkElement page)
         {
             var b = StyledButton("PillButtonStyle", text, glyph);
             b.Height = 40;
-            b.CornerRadius = new CornerRadius(12);
+            Ui.SetRadius(b, new CornerRadius(12));
             b.Padding = new Thickness(12, 0, 12, 0);
             b.FontSize = 14;
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
-            b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            b.Background = Brushes.Transparent;
             b.Click += (_, _) =>
             {
                 foreach (var other in navButtons)
                 {
-                    other.Background = other == b ? Res("RaisedBrush") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                    other.Background = other == b ? Res("RaisedBrush") : Brushes.Transparent;
                     AutomationProperties.SetItemStatus(other, other == b ? Loc.T("selected", "gewählt") : "");
                 }
                 scroll.Content = page;
-                scroll.ChangeView(null, 0, null, true);
+                scroll.ScrollToTop();
             };
             navButtons.Add(b);
             nav.Children.Add(b);
@@ -450,12 +444,11 @@ public sealed partial class MainWindow
         // ---- Aufbau
         var close = new Button { Style = (Style)Application.Current.Resources["IconButtonStyle"], Width = 36, Height = 36,
                                  HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 12, 8),
-                                 Content = new FontIcon { Glyph = "\uE8BB", FontSize = 12 } };
+                                 Content = new FontIcon { Text = "\uE8BB", FontSize = 12 } };
         SetTip(close, Loc.T("Close", "Schließen"));
         close.Click += (_, _) => CloseWith(SettingsResult.Cancel);
 
-        var footer = Row(0, note, cancel, saveOnly, save, restart);
-        footer.ColumnSpacing = 8;
+        var footer = Row(0, 8, note, cancel, saveOnly, save, restart);
         footer.Margin = new Thickness(28, 16, 28, 20);
 
         var main = new Grid();
@@ -467,36 +460,14 @@ public sealed partial class MainWindow
         main.Children.Add(close);
         main.Children.Add(scroll);
         main.Children.Add(footer);
-        var side = new Border { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x14, 0x15, 0x18)), Padding = new Thickness(12, 20, 12, 20),
+        var side = new Border { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x14, 0x15, 0x18)), Padding = new Thickness(12, 20, 12, 20), CornerRadius = new CornerRadius(20, 0, 0, 20),
                                 Width = width >= 820 ? 216 : 176, Child = nav };
-        var content = Row(1, side, main);
-        content.ColumnSpacing = 0;
+        var content = Row(1, 0, side, main);
         content.Width = width;
         content.Height = height;
 
-        SetHostsVisible(false);
-        try
-        {
-            dlg = new ContentDialog
-            {
-                Content = content,
-                Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1B, 0x1C, 0x20)),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(20),
-                XamlRoot = Root.XamlRoot
-            };
-            // Ohne diese Werte begrenzt WinUI den Dialog auf 548 × 756 und setzt einen Rand um den Inhalt
-            dlg.Resources["ContentDialogMaxWidth"] = width;
-            dlg.Resources["ContentDialogMaxHeight"] = height;
-            dlg.Resources["ContentDialogPadding"] = new Thickness(0);
-            dlg.Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            await dlg.ShowAsync();
-        }
-        finally
-        {
-            HideIdentify();
-            SetHostsVisible(true);
-        }
+        try { await ShowOverlay(content); }
+        finally { HideIdentify(); }
 
         if (_closed || result == SettingsResult.Cancel) return;
 
@@ -504,10 +475,10 @@ public sealed partial class MainWindow
             (_settings.Outputs[i].Screen, _settings.Outputs[i].AudioDevice) = outputs[i].Read();
         _settings.OutputScreen = _settings.Outputs[0].Screen == "OFF" ? "" : _settings.Outputs[0].Screen;
         _settings.HwDec = Chosen(hwBox);
-        _settings.ApiEnabled = apiSwitch.IsOn;
+        _settings.ApiEnabled = apiSwitch.IsChecked == true;
         _settings.ApiPort = Port();
         ApplyLanguage(Chosen(languageBox));
-        var watchError = ApplyWatchFolder(watchBox.Text, watchSwitch.IsOn);
+        var watchError = ApplyWatchFolder(watchBox.Text, watchSwitch.IsChecked == true);
         _settings.Save();
         if (result == SettingsResult.Restart && watchError == null) { Restart(); return; }
         Notify(watchError ?? (CurrentRestartKey() == _runningKey

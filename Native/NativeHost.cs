@@ -1,42 +1,37 @@
 using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
 using PhrMultiCue.Helpers;
 
 namespace PhrMultiCue.Native;
 
 /// <summary>
-/// Natives Kindfenster im Hauptfenster. WinUI 3 hat kein HwndHost; deshalb wird das Fenster über einem
-/// XAML-Platzhalter positioniert. mpv rendert per wid in dieses Fenster.
+/// Natives Kindfenster als Teil des Layouts; mpv rendert per wid hinein. WPF führt Lage, Größe und Sichtbarkeit nach.
+/// Das Handle entsteht, sobald das Element in einem angezeigten Fenster hängt.
 /// </summary>
-internal sealed class NativeHost : IDisposable
+internal sealed class NativeHost : HwndHost
 {
-    private IntPtr _handle;
-    private int _x, _y, _w, _h;
-
-    public IntPtr Handle => _handle;
-
-    public NativeHost(IntPtr parent)
+    protected override HandleRef BuildWindowCore(HandleRef parent)
     {
-        _handle = Win32.CreateWindowEx(0, "Static", "",
-            Win32.WS_CHILD | Win32.WS_VISIBLE | Win32.WS_CLIPCHILDREN | Win32.WS_CLIPSIBLINGS | Win32.SS_BLACKRECT,
-            0, 0, 16, 16, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-
-        if (_handle == IntPtr.Zero)
+        var handle = Win32.CreateWindowEx(0, "Static", "",
+            Win32.WS_CHILD | Win32.WS_CLIPCHILDREN | Win32.WS_CLIPSIBLINGS | Win32.SS_BLACKRECT,
+            0, 0, 16, 16, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        if (handle == IntPtr.Zero)
             throw new InvalidOperationException(Loc.T("The native video window could not be created.", "Natives Videofenster konnte nicht erstellt werden."));
-
-        // über dem XAML-Inhalt halten
-        Win32.SetWindowPos(_handle, IntPtr.Zero, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+        return new HandleRef(this, handle);
     }
 
-    public void SetBounds(int x, int y, int w, int h)
+    protected override void DestroyWindowCore(HandleRef window) => Win32.DestroyWindow(window.Handle);
+
+    protected override void OnWindowPositionChanged(Rect bounds)
     {
-        if (_handle == IntPtr.Zero || w < 2 || h < 2) return;
-        if (x == _x && y == _y && w == _w && h == _h) return;
-        _x = x; _y = y; _w = w; _h = h;
+        base.OnWindowPositionChanged(bounds);
 
-        Win32.MoveWindow(_handle, x, y, w, h, true);
-
-        // mpv-Fenster (Kind des Hosts) auf die neue Größe ziehen
-        var host = _handle;
+        // mpv-Fenster (Kind des Hosts) auf die neue Größe ziehen; die Werte sind physische Pixel
+        var host = Handle;
+        int w = (int)Math.Round(bounds.Width), h = (int)Math.Round(bounds.Height);
+        if (host == IntPtr.Zero || w < 2 || h < 2) return;
         Win32.EnumChildProc proc = (child, _) =>
         {
             if (Win32.GetParent(child) == host) Win32.MoveWindow(child, 0, 0, w, h, true);
@@ -46,15 +41,6 @@ internal sealed class NativeHost : IDisposable
         GC.KeepAlive(proc);
     }
 
-    public void SetVisible(bool visible)
-    {
-        if (_handle != IntPtr.Zero) Win32.ShowWindow(_handle, visible ? Win32.SW_SHOWNOACTIVATE : Win32.SW_HIDE);
-    }
-
-    public void Dispose()
-    {
-        var h = _handle;
-        _handle = IntPtr.Zero;
-        if (h != IntPtr.Zero) Win32.DestroyWindow(h);
-    }
+    /// <summary>Hidden statt Collapsed: das Fenster behält seine Größe.</summary>
+    public void SetVisible(bool visible) => Visibility = visible ? Visibility.Visible : Visibility.Hidden;
 }

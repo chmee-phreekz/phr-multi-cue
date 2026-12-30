@@ -8,7 +8,7 @@ using PhrMultiCue.Engine;
 using PhrMultiCue.Helpers;
 using PhrMultiCue.Models;
 using PhrMultiCue.Mpv;
-using Microsoft.UI.Xaml;
+using System.Windows;
 
 namespace PhrMultiCue;
 
@@ -19,7 +19,6 @@ public sealed partial class MainWindow
     private WatchFolderSync? _watchSync;
     private CancellationTokenSource? _watchCts;
     private bool _watchEnabled;   // gilt nur für diese Sitzung, siehe AppSettings.WatchFolder
-    private bool _listDragging;
 
     private static bool IsMedia(string path) => MediaExt.Contains(Path.GetExtension(path).ToLowerInvariant());
 

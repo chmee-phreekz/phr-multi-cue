@@ -2,60 +2,43 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-    <!-- Einzige Stelle für die Versionsnummer; die Titelleiste liest sie aus der Assembly -->
-    <Version>0.9.5</Version>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Einzige Stelle für die Versionsnummer; Titelleiste und Release lesen sie von hier -->
+    <Version>0.9.6</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Herausgeber: "Firma" in den Dateieigenschaften der EXE -->
     <Authors>chmee-phreekz</Authors>
     <Company>chmee-phreekz</Company>
     <RootNamespace>PhrMultiCue</RootNamespace>
     <AssemblyName>phr-multi-cue</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- Logo der EXE im Explorer und in der Taskleiste -->
+    <!-- Logo der EXE im Explorer; WPF nimmt es auch für das Fenster und die Taskleiste -->
     <ApplicationIcon>Assets\phr-multi-cue.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <UseWinUI>true</UseWinUI>
-    <EnableMsixTooling>true</EnableMsixTooling>
-    <!-- Unpackaged + self-contained: läuft per Doppelklick, ohne MSIX und ohne installierte Runtime -->
-    <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <SelfContained>true</SelfContained>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Läuft per Doppelklick, ohne installierte .NET-Runtime -->
+    <SelfContained>true</SelfContained>
+    <!-- "dotnet publish": eine einzelne EXE; nur libmpv-2.dll liegt daneben -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.*" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.2*" />
-  </ItemGroup>
 
   <!-- libmpv-2.dll in den Ordner "libmpv" legen: wird automatisch neben die EXE kopiert. -->
   <ItemGroup>
-    <None Include="libmpv\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="libmpv\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
-  <!-- Ersatzbild für gelöschte Dateien: landet in "Assets" neben der EXE. -->
+  <!-- Ersatzbild für gelöschte Dateien und Testclip für den Sync-Test: stecken in der EXE, siehe Helpers/BundledFiles.cs -->
   <ItemGroup>
-    <None Remove="Assets\File-removed.png" />
-    <Content Remove="Assets\File-removed.png" />
-    <Content Include="Assets\File-removed.png" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <!-- Logo: das Fenster lädt die ICO-Datei zur Laufzeit, siehe MainWindow. -->
-  <ItemGroup>
-    <None Remove="Assets\phr-multi-cue.ico" />
-    <Content Remove="Assets\phr-multi-cue.ico" />
-    <Content Include="Assets\phr-multi-cue.ico" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <!-- Testclip für den Sync-Test der Outputs (siehe README): landet in "TestMedia" neben der EXE. -->
-  <ItemGroup>
-    <None Update="TestMedia\*.mp4" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\File-removed.png" LogicalName="File-removed.png" />
+    <EmbeddedResource Include="TestMedia\Sync-Test_1080p50_20s.mp4" LogicalName="Sync-Test_1080p50_20s.mp4" />
   </ItemGroup>
 
 </Project>
