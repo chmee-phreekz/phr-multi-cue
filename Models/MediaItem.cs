@@ -3,10 +3,10 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
-using AvMultiCue.Helpers;
+using PhrMultiCue.Helpers;
 using Microsoft.UI.Xaml.Media;
 
-namespace AvMultiCue.Models;
+namespace PhrMultiCue.Models;
 
 public enum LoopMode { Loop, Once }
 public enum EndAction { Stop, Pause, Next }

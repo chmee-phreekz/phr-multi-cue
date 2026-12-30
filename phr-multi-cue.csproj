@@ -5,15 +5,15 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <!-- Einzige Stelle für die Versionsnummer; die Titelleiste liest sie aus der Assembly -->
-    <Version>0.9.4</Version>
+    <Version>0.9.5</Version>
     <!-- Herausgeber: "Firma" in den Dateieigenschaften der EXE -->
     <Authors>chmee-phreekz</Authors>
     <Company>chmee-phreekz</Company>
-    <RootNamespace>AvMultiCue</RootNamespace>
-    <AssemblyName>av-multi-cue</AssemblyName>
+    <RootNamespace>PhrMultiCue</RootNamespace>
+    <AssemblyName>phr-multi-cue</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Logo der EXE im Explorer und in der Taskleiste -->
-    <ApplicationIcon>Assets\av-multi-cue.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\phr-multi-cue.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -48,9 +48,9 @@
 
   <!-- Logo: das Fenster lädt die ICO-Datei zur Laufzeit, siehe MainWindow. -->
   <ItemGroup>
-    <None Remove="Assets\av-multi-cue.ico" />
-    <Content Remove="Assets\av-multi-cue.ico" />
-    <Content Include="Assets\av-multi-cue.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Remove="Assets\phr-multi-cue.ico" />
+    <Content Remove="Assets\phr-multi-cue.ico" />
+    <Content Include="Assets\phr-multi-cue.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Testclip für den Sync-Test der Outputs (siehe README): landet in "TestMedia" neben der EXE. -->

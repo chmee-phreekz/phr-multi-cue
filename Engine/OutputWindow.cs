@@ -1,8 +1,8 @@
 using System;
-using AvMultiCue.Helpers;
-using AvMultiCue.Native;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Native;
 
-namespace AvMultiCue.Engine;
+namespace PhrMultiCue.Engine;
 
 /// <summary>
 /// Reines Ausgabefenster: schwarz, rahmenlos, ohne Fokus, ohne jede Einblendung. Enthält zwei übereinanderliegende

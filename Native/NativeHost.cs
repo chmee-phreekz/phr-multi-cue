@@ -1,7 +1,7 @@
 using System;
-using AvMultiCue.Helpers;
+using PhrMultiCue.Helpers;
 
-namespace AvMultiCue.Native;
+namespace PhrMultiCue.Native;
 
 /// <summary>
 /// Natives Kindfenster im Hauptfenster. WinUI 3 hat kein HwndHost; deshalb wird das Fenster über einem

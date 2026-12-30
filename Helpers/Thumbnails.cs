@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>Kleine Vorschaubilder für die Liste, wie sie der Explorer zeigt. mpv ist daran nicht beteiligt.</summary>
 internal static class Thumbnails

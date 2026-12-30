@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Vorschaubilder der Listen: eines nach dem anderen, damit sie die Wiedergabe nicht stören
 public sealed partial class MainWindow

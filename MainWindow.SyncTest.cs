@@ -2,12 +2,12 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using AvMultiCue.Engine;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Sync-Test: startet den mitgelieferten Testclip aus den Einstellungen auf allen aktiven Outputs gemeinsam
 public sealed partial class MainWindow

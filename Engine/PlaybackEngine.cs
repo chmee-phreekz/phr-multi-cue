@@ -5,14 +5,14 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
-using AvMultiCue.Native;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
+using PhrMultiCue.Native;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
-namespace AvMultiCue.Engine;
+namespace PhrMultiCue.Engine;
 
 /// <summary>
 /// Steuert zwei mpv-Instanzen:
@@ -171,7 +171,7 @@ internal sealed class PlaybackEngine : IDisposable
         p.SetOption("audio-display", "no");
         p.SetOption("msg-level", "all=warn");
         // Fester Titel für Fenster und Tonausgang: Sonst reicht mpv beim nahtlosen Loop die ganze Zeitleiste (über 1 MB) weiter
-        p.SetOption("title", "av-multi-cue");
+        p.SetOption("title", "phr-multi-cue");
 
         // Schwarzes Bild im Leerlauf, Standbild am Ende
         p.SetOption("idle", "yes");
@@ -201,7 +201,7 @@ internal sealed class PlaybackEngine : IDisposable
         }
         else
         {
-            p.SetOption("audio-client-name", "av-multi-cue");
+            p.SetOption("audio-client-name", "phr-multi-cue");
             if (!string.IsNullOrWhiteSpace(_cfg.AudioDevice))
                 p.SetOption("audio-device", _cfg.AudioDevice); // z. B. HDMI-Endpunkt dieses Displays
         }

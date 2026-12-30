@@ -1,10 +1,10 @@
-using AvMultiCue.Models;
+using PhrMultiCue.Models;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>Funktionen für x:Bind (Farben und Sichtbarkeit abhängig vom Medium).</summary>
 public static class UiConv

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace AvMultiCue.Models;
+namespace PhrMultiCue.Models;
 
 /// <summary>Alphanumerische Sortierung von Dateinamen wie im Explorer: "2.mp4" vor "10.mp4", Groß/Klein egal.</summary>
 internal sealed class NaturalNameComparer : IComparer<string>

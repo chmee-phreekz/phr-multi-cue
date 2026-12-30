@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using AvMultiCue.Engine;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
-using AvMultiCue.Native;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
+using PhrMultiCue.Native;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,7 +17,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 // Einstellungsdialog: links die Bereiche, rechts der gewählte. Er liegt über dem ganzen Fenster, die Monitore sind solange verborgen.
 public sealed partial class MainWindow

@@ -5,12 +5,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using AvMultiCue.Api;
-using AvMultiCue.Engine;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
-using AvMultiCue.Mpv;
-using AvMultiCue.Native;
+using PhrMultiCue.Api;
+using PhrMultiCue.Engine;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
+using PhrMultiCue.Mpv;
+using PhrMultiCue.Native;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -24,7 +24,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.System;
 
-namespace AvMultiCue;
+namespace PhrMultiCue;
 
 internal sealed record Choice(string Label, string Value, bool Enabled = true);
 
@@ -63,7 +63,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBar);
         AppLogo.Child = OutputBadge.CreateLogo(13);
         // Taskleiste und Alt+Tab; ohne die Datei startet die App trotzdem
-        try { AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "av-multi-cue.ico")); }
+        try { AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "phr-multi-cue.ico")); }
         catch (Exception ex) { AppPaths.Log("Icon: " + ex.Message); }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1500, 980));
 

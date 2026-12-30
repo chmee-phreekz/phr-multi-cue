@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using AvMultiCue.Helpers;
-using AvMultiCue.Models;
+using PhrMultiCue.Helpers;
+using PhrMultiCue.Models;
 
-namespace AvMultiCue.Mpv;
+namespace PhrMultiCue.Mpv;
 
 /// <summary>Liest Dauer, Codecs, Auflösung und Audio-Vorhandensein über eine kurzlebige, unsichtbare mpv-Instanz.</summary>
 internal static class MediaProbe

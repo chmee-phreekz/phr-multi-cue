@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace AvMultiCue.Helpers;
+namespace PhrMultiCue.Helpers;
 
 /// <summary>
 /// Startparameter <c>--watchfolder [Pfad] enable|disable</c>. Ohne Pfad gilt der gespeicherte Ordner.
