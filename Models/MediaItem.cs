@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using PhrMultiCue.Helpers;
-using Microsoft.UI.Xaml.Media;
+using System.Windows.Media;
 
 namespace PhrMultiCue.Models;
 
@@ -16,7 +16,7 @@ public enum PlayState { None, Playing, Paused, Held }
 public sealed record FileStamp(long Size, DateTime ModifiedUtc);
 
 /// <summary>Ein Eintrag in der Medienliste inkl. Probe-Ergebnis und Cue-Einstellungen.</summary>
-public sealed class MediaItem : INotifyPropertyChanged
+public sealed partial class MediaItem : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -107,6 +107,7 @@ public sealed class MediaItem : INotifyPropertyChanged
         if (Equals(field, value)) return;
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        foreach (var look in RowLook) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(look));
     }
 
     private int _number, _output;

@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
 using PhrMultiCue.Native;
-using Microsoft.UI;
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace PhrMultiCue.Helpers;
 
@@ -20,30 +19,38 @@ internal sealed class IdentifyWindow : Window
     public IdentifyWindow(IReadOnlyList<int> outputs)
     {
         Title = "Identify";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        ShowInTaskbar = false;
+        ShowActivated = false;   // der Fokus bleibt in den Einstellungen
+        Topmost = true;
+        Background = Brushes.Black;
         Content = BuildImage(outputs);
     }
 
     public void ShowOn(ScreenInfo screen)
     {
-        AppWindow.IsShownInSwitchers = false;
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32 { X = screen.X, Y = screen.Y, Width = screen.Width, Height = screen.Height });
-        AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-        AppWindow.Show(false);   // ohne Aktivierung: der Fokus bleibt in den Einstellungen
+        // Als Werkzeugfenster fehlt es in Alt+Tab. Lage in physischen Pixeln, daher nicht über Left und Top.
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        Win32.SetWindowLongPtr(handle, Win32.GWL_EXSTYLE,
+            new IntPtr(Win32.GetWindowLongPtr(handle, Win32.GWL_EXSTYLE).ToInt64() | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE));
+        Place();
+        Show();
+        Place();   // hat das Display eine andere Skalierung, passt WPF die Größe beim Wechsel an
 
         // Das Ausgabefenster liegt immer im Vordergrund, das Testbild muss darüber
-        Win32.SetWindowPos(WinRT.Interop.WindowNative.GetWindowHandle(this), Win32.HWND_TOPMOST, 0, 0, 0, 0,
-            Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+        void Place() => Win32.SetWindowPos(handle, Win32.HWND_TOPMOST, screen.X, screen.Y, screen.Width, screen.Height, Win32.SWP_NOACTIVATE);
     }
 
     /// <summary>Mehrere Nummern erscheinen, wenn mehrere Outputs auf demselben Display liegen.</summary>
     private static FrameworkElement BuildImage(IReadOnlyList<int> outputs)
     {
-        var white = new SolidColorBrush(Colors.White);
-        Border Frame() => new() { BorderBrush = white, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        static Border Frame() => new() { BorderBrush = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Border edge = Frame(), academy = Frame(), scope = Frame();
-        var badges = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var badges = new Stack { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
-        var root = new Grid { Background = new SolidColorBrush(Colors.Black) };
+        var root = new Grid { Background = Brushes.Black };
         root.Children.Add(edge);
         root.Children.Add(academy);
         root.Children.Add(scope);
@@ -51,7 +58,7 @@ internal sealed class IdentifyWindow : Window
 
         root.SizeChanged += (_, e) =>
         {
-            double scale = root.XamlRoot?.RasterizationScale ?? 1;
+            double scale = VisualTreeHelper.GetDpi(root).DpiScaleX;
             double w = e.NewSize.Width * scale, h = e.NewSize.Height * scale;
 
             // Größtes Rechteck des Seitenverhältnisses, das auf das Display passt, auf ganze Pixel gerundet

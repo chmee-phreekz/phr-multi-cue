@@ -1,15 +1,13 @@
 using PhrMultiCue.Models;
-using Microsoft.UI;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
-using Windows.UI;
+using System.Windows;
+using System.Windows.Media;
 
 namespace PhrMultiCue.Helpers;
 
-/// <summary>Funktionen für x:Bind (Farben und Sichtbarkeit abhängig vom Medium).</summary>
+/// <summary>Farben, Symbole und Sichtbarkeit abhängig vom Medium, siehe MediaItem.Row.cs.</summary>
 public static class UiConv
 {
-    private static readonly SolidColorBrush Transparent = new(Colors.Transparent);
+    private static readonly SolidColorBrush Transparent = Brushes.Transparent;
     private static readonly SolidColorBrush SelectedRow = new(Color.FromArgb(0xFF, 0x2C, 0x2E, 0x33));
     private static readonly SolidColorBrush Ink = new(Color.FromArgb(0xFF, 0xF3, 0xF4, 0xF5));
     private static readonly SolidColorBrush Muted = new(Color.FromArgb(0xFF, 0xB3, 0xB6, 0xBC));

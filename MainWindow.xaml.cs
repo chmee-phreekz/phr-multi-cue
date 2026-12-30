@@ -5,24 +5,19 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using PhrMultiCue.Api;
 using PhrMultiCue.Engine;
 using PhrMultiCue.Helpers;
 using PhrMultiCue.Models;
 using PhrMultiCue.Mpv;
 using PhrMultiCue.Native;
-using Microsoft.UI.Input;
-using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
-using Windows.Storage.Pickers;
-using Windows.System;
 
 namespace PhrMultiCue;
 
@@ -38,7 +33,6 @@ public sealed partial class MainWindow : Window
     };
 
     private readonly AppSettings _settings = AppSettings.Load();
-    private IntPtr _hwnd;
 
     // Mehrere Outputs: _view = in der Oberfläche gezeigter Output, _ctx = Ziel einer API-Operation (sonst _view)
     private readonly List<OutputChannel> _channels = new();
@@ -48,10 +42,8 @@ public sealed partial class MainWindow : Window
     private OutputChannel? Ctx => _ctx ?? _view;
     private ObservableCollection<MediaItem> _items => Ctx?.Items ?? _noItems;
     private PlaybackEngine? _engine => Ctx?.Engine;
-    private NativeHost? _cueHost => _view?.CueHost;
-    private NativeHost? _progHost => _view?.ProgHost;
     private CommandServer? _api;
-    private bool _cueUpdating, _cueDragging, _closed;
+    private bool _cueUpdating, _closed;
 
     public MainWindow()
     {
@@ -59,26 +51,12 @@ public sealed partial class MainWindow : Window
         _runningKey = CurrentRestartKey();
         InitializeComponent();
 
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleBar);
         AppLogo.Child = OutputBadge.CreateLogo(13);
-        // Taskleiste und Alt+Tab; ohne die Datei startet die App trotzdem
-        try { AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "phr-multi-cue.ico")); }
-        catch (Exception ex) { AppPaths.Log("Icon: " + ex.Message); }
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1500, 980));
-
-        _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         MediaList.ItemsSource = _noItems;
 
-        // Eigene Zeitleiste liegt darunter, siehe CueRange
-        foreach (var key in new[] { "SliderTrackFill", "SliderTrackValueFill" })
-            foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
-                CueSlider.Resources[key + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-
-        CueSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _cueDragging = true), true);
-        CueSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _cueDragging = false), true);
-        CueSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => _cueDragging = false), true);
-
+        // Auf kleinen Displays nicht über den Rand hinaus
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Closed += MainWindow_Closed;
     }
 
@@ -87,6 +65,8 @@ public sealed partial class MainWindow : Window
     private void Root_Loaded(object sender, RoutedEventArgs e)
     {
         if (_channels.Count > 0) return;
+        UpdateFrames();
+        UpdateLayout();   // die Videofenster sollen gleich in richtiger Größe entstehen
         var watchError = ApplyWatchStartOption();   // läuft erst mit den Outputs an, siehe StartWatch() unten
 
         if (!MpvNative.IsAvailable(out var msg))
@@ -105,22 +85,20 @@ public sealed partial class MainWindow : Window
             var ch = new OutputChannel(i + 1, cfg);
             try
             {
-                ch.CueHost = new NativeHost(_hwnd);
-                ch.ProgHost = new NativeHost(_hwnd);
-                ch.CueHost.SetVisible(false);
-                ch.ProgHost.SetVisible(false);
+                ch.CueHost = AddHost(CueFrame);
+                ch.ProgHost = AddHost(ProgramFrame);
                 ch.Engine = new PlaybackEngine(_settings, cfg, ch.Number, ch.ProgHost.Handle, ch.CueHost.Handle);
                 ch.Engine.NextOf = it => Neighbour(ch.Items, ch.Items.IndexOf(it), +1);
                 ch.Engine.Ticked += () => { UpdateTabTime(ch); if (ReferenceEquals(ch, _view)) OnTick(); };
                 ch.Engine.StateChanged += () => { UpdateTabTime(ch); if (ReferenceEquals(ch, _view)) OnStateChanged(); };
-                ch.Engine.Failed += m => DispatcherQueue.TryEnqueue(() => Notify($"{ch.Title}: {m}"));
+                ch.Engine.Failed += m => Dispatcher.BeginInvoke(() => Notify($"{ch.Title}: {m}"));
             }
             catch (Exception ex)
             {
                 AppPaths.Log($"Start {ch.Title}: " + ex);
                 errors.Add($"{ch.Title}: {ex.Message}");
                 try { ch.Engine?.Dispose(); } catch { }
-                try { ch.CueHost?.Dispose(); ch.ProgHost?.Dispose(); } catch { }
+                RemoveHosts(ch);
                 continue;
             }
 
@@ -134,8 +112,6 @@ public sealed partial class MainWindow : Window
             _channels.Add(ch);
             ListChanged(ch);
         }
-
-        Root.LayoutUpdated += (_, _) => UpdateHosts();
 
         if (_channels.Count == 0)
         {
@@ -165,23 +141,14 @@ public sealed partial class MainWindow : Window
         var time = new TextBlock { Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
         _tabTimes[ch] = time;
 
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var content = new Stack { Orientation = Orientation.Horizontal, Spacing = 10 };
         content.Children.Add(OutputBadge.Create(ch.Number, 28));
         content.Children.Add(new TextBlock { Text = ch.Title, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(time);
 
-        var tab = new ToggleButton
-        {
-            Content = content, Tag = ch, Height = 40, Padding = new Thickness(6, 0, 14, 0),
-            CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(0), FontSize = 13
-        };
+        var tab = new ToggleButton { Style = (Style)FindResource("OutputTabStyle"), Content = content, Tag = ch };
         AutomationProperties.SetName(tab, ch.Title);
-        tab.Resources["ToggleButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
-        {
-            tab.Resources["ToggleButtonBackground" + state] = OutputBadge.Brush(ch.Number, 0x4D);
-            tab.Resources["ToggleButtonForeground" + state] = new SolidColorBrush(Microsoft.UI.Colors.White);
-        }
+        Ui.SetAccent(tab, OutputBadge.Brush(ch.Number, 0x4D));
         tab.Click += (_, _) =>
         {
             SwitchView(ch);
@@ -236,7 +203,7 @@ public sealed partial class MainWindow : Window
         AddBtn.IsEnabled = PlayBtn.IsEnabled = OutputBtn.IsEnabled = !none;
         EmptyText.Text = none
             ? Loc.T("No output is active. Choose a display in the settings.", "Kein Output aktiv. Bitte in den Einstellungen ein Display wählen.")
-            : UiText.DropHere;
+            : UiText.Current.DropHere;
     }
 
     private static string DisplayLabel(OutputChannel ch)
@@ -278,7 +245,6 @@ public sealed partial class MainWindow : Window
         ch.CueHost?.SetVisible(true);
         ch.ProgHost?.SetVisible(true);
         UpdateFrames();
-        UpdateHosts();
 
         UpdateOutputTabs();
         ProgramBadge.Child = OutputBadge.Create(ch.Number, 24);
@@ -292,15 +258,15 @@ public sealed partial class MainWindow : Window
     private void UpdateOutputTexts(OutputChannel ch)
     {
         ProgramHeader.Text = ch.Title;
-        ToolTipService.SetToolTip(ProgramHeader, DisplayLabel(ch));
+        ProgramHeader.ToolTip = DisplayLabel(ch);
         bool visible = ch.Engine is { OutputVisible: true };
-        OutputIcon.Glyph = visible ? "\uE7B3" : "\uED1A";
+        OutputIcon.Text = visible ? "\uE7B3" : "\uED1A";
         OutputLabel.Text = visible ? Loc.T("Hide", "Ausblenden") : Loc.T("Show", "Einblenden");
-        OutputBtn.Background = (Brush)Application.Current.Resources[visible ? "ControlBrush" : "NoticeBrush"];
-        OutputBtn.Foreground = (Brush)Application.Current.Resources[visible ? "InkBrush" : "DarkInkBrush"];
-        ToolTipService.SetToolTip(OutputBtn, visible
+        OutputBtn.Background = Res(visible ? "ControlBrush" : "NoticeBrush");
+        OutputBtn.Foreground = Res(visible ? "InkBrush" : "DarkInkBrush");
+        OutputBtn.ToolTip = visible
             ? Loc.T("Hide the output window", "Ausgabefenster ausblenden")
-            : Loc.T("The output window is hidden", "Das Ausgabefenster ist ausgeblendet"));
+            : Loc.T("The output window is hidden", "Das Ausgabefenster ist ausgeblendet");
     }
 
     /// <summary>Stellt die Oberfläche sofort um. Die Wiedergabe bleibt davon unberührt.</summary>
@@ -308,7 +274,7 @@ public sealed partial class MainWindow : Window
     {
         _settings.Language = language;
         Loc.Set(language);
-        Bindings.Update();
+        UiText.Current.Refresh();
 
         ShowEmptyState();
         foreach (var c in _channels) UpdateTabTime(c);
@@ -376,12 +342,12 @@ public sealed partial class MainWindow : Window
     private Task<string> HandleApiCommand(string line)
     {
         var tcs = new TaskCompletionSource<string>();
-        if (_closed || !DispatcherQueue.TryEnqueue(() =>
+        if (_closed || Dispatcher.HasShutdownStarted) { tcs.SetResult("ERR busy"); return tcs.Task; }
+        Dispatcher.BeginInvoke(() =>
         {
             try { tcs.SetResult(ExecuteApi(line)); }
             catch (Exception ex) { tcs.SetResult("ERR " + ex.Message); }
-        }))
-            tcs.SetResult("ERR busy");
+        });
         return tcs.Task;
     }
 
@@ -494,7 +460,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void MainWindow_Closed(object sender, WindowEventArgs args) => Shutdown();
+    private void MainWindow_Closed(object? sender, EventArgs e) => Shutdown();
 
     /// <summary>Speichert Listen und Einstellungen und gibt Outputs und API-Port frei.</summary>
     private void Shutdown()
@@ -509,12 +475,12 @@ public sealed partial class MainWindow : Window
             try { PlaylistStore.Save(ch.Items, ch.PlaylistFile); } catch { }
             try { ch.Engine?.Dispose(); } catch (Exception ex) { AppPaths.Log("Engine dispose: " + ex); }
             ch.Engine = null;
-            try { ch.CueHost?.Dispose(); ch.ProgHost?.Dispose(); } catch { }
+            RemoveHosts(ch);
         }
         try { _settings.Save(); } catch { }
     }
 
-    // ------------------------------------------------------------------ Layout der nativen Fenster
+    // ------------------------------------------------------------------ Layout der Monitore
 
     /// <summary>16:9 über die Kartenbreite, höchstens 36 % der Fensterhöhe, damit für die Liste genug Platz bleibt.</summary>
     private double FrameWidth(double cell)
@@ -537,96 +503,70 @@ public sealed partial class MainWindow : Window
         // In schmalen Fenstern bliebe neben den Tasten zu wenig Platz für die große Restzeit
         RemText.FontSize = Math.Clamp(16 + (e.NewSize.Width - 1160) * 0.043, 16, 28);
         UpdateFrames();
-        UpdateHosts();
     }
 
-    private void CueCell_SizeChanged(object sender, SizeChangedEventArgs e) { UpdateFrames(); UpdateHosts(); }
-    private void ProgramCell_SizeChanged(object sender, SizeChangedEventArgs e) { UpdateFrames(); UpdateHosts(); }
+    private void CueCell_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFrames();
+    private void ProgramCell_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFrames();
 
-    private void UpdateHosts()
+    /// <summary>Hängt ein verborgenes Videofenster in den Monitor ein. Sein Handle steht danach bereit.</summary>
+    private NativeHost AddHost(Grid frame)
     {
-        if (_closed || Root.XamlRoot == null) return;
-        Place(_cueHost, CueFrame);
-        Place(_progHost, ProgramFrame);
+        var host = new NativeHost();
+        host.SetVisible(false);
+        frame.Children.Add(host);
+        frame.UpdateLayout();
+        if (host.Handle == IntPtr.Zero)
+            throw new InvalidOperationException(Loc.T("The native video window could not be created.", "Natives Videofenster konnte nicht erstellt werden."));
+        return host;
     }
 
-    private void Place(NativeHost? host, FrameworkElement frame)
+    private void RemoveHosts(OutputChannel ch)
     {
-        if (host == null || frame.ActualWidth < 2) return;
-        try
+        foreach (var host in new[] { ch.CueHost, ch.ProgHost })
         {
-            double scale = Root.XamlRoot.RasterizationScale;
-            var p = frame.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
-            host.SetBounds((int)Math.Round(p.X * scale), (int)Math.Round(p.Y * scale),
-                           (int)Math.Round(frame.ActualWidth * scale), (int)Math.Round(frame.ActualHeight * scale));
+            if (host == null) continue;
+            try { (host.Parent as Panel)?.Children.Remove(host); host.Dispose(); }
+            catch (Exception ex) { AppPaths.Log("Videofenster: " + ex.Message); }
         }
-        catch { /* Element noch nicht im visuellen Baum */ }
+        ch.CueHost = ch.ProgHost = null;
     }
 
     private void SetHostsVisible(bool v)
     {
-        _cueHost?.SetVisible(v);
-        _progHost?.SetVisible(v);
-    }
-
-    // ------------------------------------------------------------------ Dialoge
-
-    private async Task ShowMessage(string title, string text)
-    {
-        SetHostsVisible(false);
-        try
-        {
-            var dlg = new ContentDialog
-            {
-                Title = title,
-                Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
-                CloseButtonText = "OK",
-                XamlRoot = Root.XamlRoot,
-                DefaultButton = ContentDialogButton.Close
-            };
-            await dlg.ShowAsync();
-        }
-        finally { SetHostsVisible(true); }
+        _view?.CueHost?.SetVisible(v);
+        _view?.ProgHost?.SetVisible(v);
     }
 
     // ------------------------------------------------------------------ Import
 
     private async void AddFiles_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
-        picker.FileTypeFilter.Add("*");
-        var files = await picker.PickMultipleFilesAsync();
-        if (files == null || files.Count == 0) return;
-        await ImportPaths(files.Select(f => f.Path).ToList());
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Multiselect = true,
+            Title = UiText.Current.AddMedia,
+            Filter = Loc.T("Media files", "Mediendateien") + "|" + string.Join(";", MediaExt.Select(x => "*" + x)) + "|" + Loc.T("All files", "Alle Dateien") + "|*.*",
+            ClientGuid = new Guid("5f0c0a53-6f0c-4bb8-9d6e-1a6f1f6c2c01")   // Windows merkt sich den Ordner getrennt vom Watchfolder
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await ImportPaths(dialog.FileNames.ToList());
     }
 
     private void Root_DragOver(object sender, DragEventArgs e)
     {
-        if (e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = Loc.T("Add to list", "Zur Liste hinzufügen");
-        }
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
     }
 
     private async void Root_Drop(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        var def = e.GetDeferral();
         try
         {
-            var items = await e.DataView.GetStorageItemsAsync();
-            var paths = new List<string>();
-            foreach (var si in items)
-            {
-                if (si.IsOfType(StorageItemTypes.Folder)) paths.AddRange(EnumerateFolder(si.Path));
-                else paths.Add(si.Path);
-            }
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped) return;
+            var paths = await Task.Run(() => dropped.SelectMany(p => Directory.Exists(p) ? EnumerateFolder(p) : new[] { p }).ToList());
             await ImportPaths(paths);
         }
         catch (Exception ex) { AppPaths.Log("Drop: " + ex); Notify(Loc.T("Drop failed: ", "Drop fehlgeschlagen: ") + ex.Message); }
-        finally { def.Complete(); }
     }
 
     private static IEnumerable<string> EnumerateFolder(string dir)
@@ -688,33 +628,14 @@ public sealed partial class MainWindow : Window
 
     private MediaItem? _hovered;
 
-    private void Row_PointerEntered(object sender, PointerRoutedEventArgs e) => SetHovered(ItemOf(sender));
-    private void Row_PointerExited(object sender, PointerRoutedEventArgs e) { if (ReferenceEquals(_hovered, ItemOf(sender))) SetHovered(null); }
+    private void Row_MouseEnter(object sender, MouseEventArgs e) => SetHovered(ItemOf(sender));
+    private void Row_MouseLeave(object sender, MouseEventArgs e) { if (ReferenceEquals(_hovered, ItemOf(sender))) SetHovered(null); }
 
     private void SetHovered(MediaItem? it)
     {
         if (_hovered != null) _hovered.IsHovered = false;
         _hovered = it;
         if (it != null) it.IsHovered = true;
-    }
-
-    private MediaItem? _dragSelected;
-
-    private void MediaList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
-    {
-        _listDragging = true;
-        _dragSelected = MediaList.SelectedItem as MediaItem;
-    }
-
-    private void MediaList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
-    {
-        _listDragging = false;
-        SetHovered(null);   // beim Ziehen bleibt die Meldung "Mauszeiger weg" aus
-        // Die Liste entfernt die gezogene Zeile kurz und fügt sie neu ein; dabei kann die Auswahl verloren gehen
-        if (MediaList.SelectedItem == null && _dragSelected != null && _view?.Items.Contains(_dragSelected) == true)
-            MediaList.SelectedItem = _dragSelected;
-        _dragSelected = null;
-        SavePlaylist();
     }
 
     private void Remove_Click(object sender, RoutedEventArgs e) => RemoveSelected();
@@ -749,7 +670,11 @@ public sealed partial class MainWindow : Window
         it.IsSelected = false;
         SavePlaylist(ch);
         // Der Fokus saß in der entfernten Zeile; ohne ihn liefen Entf und die Presenter-Tasten ins Leere
-        if (next != null) (MediaList.ContainerFromItem(next) as Control)?.Focus(FocusState.Programmatic);
+        if (next != null)
+        {
+            MediaList.UpdateLayout();
+            (MediaList.ItemContainerGenerator.ContainerFromItem(next) as ListBoxItem)?.Focus();
+        }
 
         _undo.Push(() => PutBack(ch, it, i));
         Notify(Loc.T($"{it.Name} removed", $"{it.Name} entfernt"), offerUndo: true);
@@ -786,7 +711,7 @@ public sealed partial class MainWindow : Window
 
     private void RowPlay_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is MediaItem it)
+        if (ItemOf(sender) is { } it)
         {
             Select(it);
             StartPlay(it);
@@ -879,41 +804,44 @@ public sealed partial class MainWindow : Window
         return null;
     }
 
-    private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    // Am Fenster statt am Inhalt: So kommen die Presenter-Tasten auch an, wenn kein Element den Fokus hat
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (OverlayOpen) return;
+        if (_listDragging && e.Key == Key.Escape) { e.Handled = true; EndReorder(keep: false); return; }
+
         // Eingabe in Textfeldern/Auswahlfeldern nicht stören (Pfeiltasten gehören dort dem Feld)
         bool editing = e.OriginalSource is TextBox or ComboBox or ComboBoxItem or Slider;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;   // mit Alt meldet WPF die Taste als SystemKey
+        bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt), ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 
-        if (e.Key is VirtualKey.Up or VirtualKey.Down && (e.KeyStatus.IsMenuKeyDown || IsDown(VirtualKey.Menu)))
+        if (key is Key.Up or Key.Down && alt)
         {
             e.Handled = true;
-            Move(e.Key == VirtualKey.Up ? -1 : +1);
+            Move(key == Key.Up ? -1 : +1);
             return;
         }
-        if (!editing && (e.Key == VirtualKey.Delete || (e.Key == VirtualKey.Z && IsDown(VirtualKey.Control))))
+        if (!editing && (key == Key.Delete || (key == Key.Z && ctrl)))
         {
             e.Handled = true;
-            if (e.Key == VirtualKey.Delete) RemoveSelected();
+            if (key == Key.Delete) RemoveSelected();
             else Undo();
             return;
         }
 
         int delta = 0;
-        switch (e.Key)
+        switch (key)
         {
-            case VirtualKey.PageDown: delta = +1; break;   // Presenter "Weiter"
-            case VirtualKey.PageUp: delta = -1; break;     // Presenter "Zurück"
-            case VirtualKey.Right when !editing: delta = +1; break;
-            case VirtualKey.Left when !editing: delta = -1; break;
+            case Key.PageDown: delta = +1; break;   // Presenter "Weiter"
+            case Key.PageUp: delta = -1; break;     // Presenter "Zurück"
+            case Key.Right when !editing: delta = +1; break;
+            case Key.Left when !editing: delta = -1; break;
         }
         if (delta == 0) return;
 
         e.Handled = true;
         Advance(delta);
     }
-
-    private static bool IsDown(VirtualKey key) =>
-        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     private void Pause_Click(object sender, RoutedEventArgs e) => _engine?.TogglePause();
     private void Stop_Click(object sender, RoutedEventArgs e) => _engine?.Stop();
@@ -931,8 +859,8 @@ public sealed partial class MainWindow : Window
         bool any = _engine.Current != null;
         PauseBtn.IsEnabled = StopBtn.IsEnabled = any;
         bool waiting = state is PlayState.Paused or PlayState.Held;
-        PauseBtn.Background = waiting ? (Brush)Application.Current.Resources["NoticeBrush"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        PauseBtn.Foreground = (Brush)Application.Current.Resources[waiting ? "DarkInkBrush" : "InkBrush"];
+        PauseBtn.Background = waiting ? Res("NoticeBrush") : Brushes.Transparent;
+        PauseBtn.Foreground = Res(waiting ? "DarkInkBrush" : "InkBrush");
         SetTip(PauseBtn, state switch
         {
             PlayState.Paused => Loc.T("Resume", "Weiterspielen"),
@@ -946,7 +874,7 @@ public sealed partial class MainWindow : Window
 
     private static void SetTip(FrameworkElement element, string text)
     {
-        ToolTipService.SetToolTip(element, text);
+        element.ToolTip = text;
         AutomationProperties.SetName(element, text);
     }
 
@@ -980,7 +908,7 @@ public sealed partial class MainWindow : Window
         PosFill.Width = 0;
     }
 
-    private static readonly SolidColorBrush LastSeconds = new(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x8A, 0x80));
+    private static readonly SolidColorBrush LastSeconds = new(Color.FromArgb(0xFF, 0xFF, 0x8A, 0x80));
 
     private void OnTick()
     {
@@ -996,7 +924,7 @@ public sealed partial class MainWindow : Window
             TotalText.Text = Timecode.Format(total, fps);
             RemText.Text = Timecode.Format(rest, fps);
             bool ending = rest <= 10 && cur.Mode != LoopMode.Loop && _engine.State != PlayState.Held;
-            RemText.Foreground = ending ? LastSeconds : (Brush)Application.Current.Resources["InkBrush"];
+            RemText.Foreground = ending ? LastSeconds : Res("InkBrush");
             if (PosFill.Parent is FrameworkElement track) PosFill.Width = track.ActualWidth * elapsed / total;
         }
 
@@ -1006,7 +934,7 @@ public sealed partial class MainWindow : Window
         {
             double pos = Math.Clamp(_engine.CuePositionSec, 0, cue.Duration);
             CueText.Text = Timecode.Format(pos, cue.FpsSafe);
-            if (!_cueDragging)
+            if (!CueSlider.IsDragging)
             {
                 _cueUpdating = true;
                 try { CueSlider.Value = pos; } finally { _cueUpdating = false; }
@@ -1023,14 +951,14 @@ public sealed partial class MainWindow : Window
     {
         if (_cueShownPlaying == playing) return;
         _cueShownPlaying = playing;
-        CuePlayIcon.Glyph = playing ? "\uE769" : "\uE768";
+        CuePlayIcon.Text = playing ? "\uE769" : "\uE768";
         SetTip(CuePlayBtn, playing ? Loc.T("Pause the preview", "Vorschau anhalten") : Loc.T("Play the preview", "Vorschau abspielen"));
     }
 
     /// <summary>Heller Abschnitt der Zeitleiste zwischen Start und Ende.</summary>
     private void UpdateCueRange()
     {
-        const double thumb = 18;   // der Regler läuft von halber zu halber Griffbreite
+        const double thumb = SeekSlider.ThumbSize;
         var it = _view?.Engine?.CueItem;
         double width = CueSlider.ActualWidth - thumb;
         if (it == null || it.IsImage || it.Duration <= 0 || width <= 0) { CueRange.Width = 0; return; }
@@ -1047,7 +975,7 @@ public sealed partial class MainWindow : Window
             CueSlider.IsEnabled = CueSetStartBtn.IsEnabled = CueSetEndBtn.IsEnabled = playable;
             foreach (var b in CueTransport.Children.OfType<Button>()) b.IsEnabled = playable;
             CueSlider.Maximum = it != null ? Math.Max(0.1, it.Duration) : 1;
-            CueSlider.StepFrequency = it != null ? 1.0 / it.FpsSafe : 0.01;
+            CueSlider.TickFrequency = it != null ? 1.0 / it.FpsSafe : 0.01;
             CueSlider.Value = 0;
         }
         finally { _cueUpdating = false; }
@@ -1059,7 +987,7 @@ public sealed partial class MainWindow : Window
         UpdateCueRange();
     }
 
-    private void CueSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    private void CueSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_cueUpdating || _engine == null) return;
         _engine.CueSeek(e.NewValue);
@@ -1105,7 +1033,7 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ Zellen bearbeiten
 
-    private static MediaItem? ItemOf(object sender) => (sender as FrameworkElement)?.Tag as MediaItem;
+    private static MediaItem? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as MediaItem;
 
     private void Cell_GotFocus(object sender, RoutedEventArgs e)
     {
@@ -1116,14 +1044,15 @@ public sealed partial class MainWindow : Window
     private void AtEnd_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not { } it) return;
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var button = (Button)sender;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom, VerticalOffset = 4 };
 
         void Add(LoopMode mode, EndAction action, string text, string hint)
         {
-            var entry = new MenuFlyoutItem
+            var entry = new MenuItem
             {
-                Text = text, KeyboardAcceleratorTextOverride = hint, MinWidth = 210,
-                Icon = new FontIcon { Glyph = UiConv.AtEndGlyph(mode, action) }
+                Header = text, InputGestureText = hint, MinWidth = 210,
+                Icon = new FontIcon { Text = UiConv.AtEndGlyph(mode, action), FontSize = 14 }
             };
             entry.Click += (_, _) => SetAtEnd(it, mode, action);
             menu.Items.Add(entry);
@@ -1132,7 +1061,7 @@ public sealed partial class MainWindow : Window
         Add(LoopMode.Once, EndAction.Stop, "Stop", Loc.T("Black", "Schwarz"));
         Add(LoopMode.Once, EndAction.Pause, "Pause", Loc.T("Last frame", "Letztes Bild"));
         Add(LoopMode.Once, EndAction.Next, Loc.T("Next", "Weiter"), Loc.T("Next item", "Nächstes"));
-        menu.ShowAt((FrameworkElement)sender);
+        menu.IsOpen = true;
     }
 
     private void SetAtEnd(MediaItem it, LoopMode mode, EndAction action)
@@ -1154,9 +1083,12 @@ public sealed partial class MainWindow : Window
         SavePlaylist();
     }
 
+    /// <summary>Zeigt den gültigen Wert an, auch nach einer ungültigen Eingabe. SetCurrentValue lässt die Bindung bestehen.</summary>
+    private static void Show(TextBox box, string text) => box.SetCurrentValue(TextBox.TextProperty, text);
+
     // Start
     private void StartCell_LostFocus(object sender, RoutedEventArgs e) => CommitStart(sender);
-    private void StartCell_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { CommitStart(sender); e.Handled = true; } }
+    private void StartCell_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitStart(sender); e.Handled = true; } }
 
     private void CommitStart(object sender)
     {
@@ -1165,15 +1097,14 @@ public sealed partial class MainWindow : Window
         if (Timecode.TryParse(tb.Text, it.FpsSafe, out var sec))
         {
             sec = Timecode.SnapToFrame(sec, it.FpsSafe);
-            if (sec >= 0 && sec < it.EndEff) { it.StartSec = sec; AfterTimingChange(it); return; }
+            if (sec >= 0 && sec < it.EndEff) { it.StartSec = sec; AfterTimingChange(it); }
         }
-        it.StartSec = it.StartSec;           // zurücksetzen -> Anzeige aktualisieren
-        tb.Text = it.StartText;
+        Show(tb, it.StartText);
     }
 
     // Ende
     private void EndCell_LostFocus(object sender, RoutedEventArgs e) => CommitEnd(sender);
-    private void EndCell_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { CommitEnd(sender); e.Handled = true; } }
+    private void EndCell_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitEnd(sender); e.Handled = true; } }
 
     private void CommitEnd(object sender)
     {
@@ -1186,16 +1117,14 @@ public sealed partial class MainWindow : Window
             {
                 it.SetEnd(sec);
                 AfterTimingChange(it);
-                return;
             }
         }
-        it.EndSec = it.EndSec;
-        tb.Text = it.EndText;
+        Show(tb, it.EndText);
     }
 
     // Pegel
     private void VolCell_LostFocus(object sender, RoutedEventArgs e) => CommitVolume(sender);
-    private void VolCell_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { CommitVolume(sender); e.Handled = true; } }
+    private void VolCell_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitVolume(sender); e.Handled = true; } }
 
     private void CommitVolume(object sender)
     {
@@ -1203,28 +1132,23 @@ public sealed partial class MainWindow : Window
         if (it == null || sender is not TextBox tb) return;
         var text = tb.Text.Replace("dB", "", StringComparison.OrdinalIgnoreCase).Replace(',', '.').Trim();
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var db))
-        {
             SetVolume(it, db);
-            return;
-        }
-        it.VolumeDb = it.VolumeDb;
-        tb.Text = it.VolumeText;
+        Show(tb, it.VolumeText);
     }
 
-    private void LevelSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    private void LevelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        // Nur Eingaben des Benutzers: beim Aufbau und Wiederverwenden einer Zeile setzt auch die Bindung den Wert
-        if (sender is not Slider { FocusState: not FocusState.Unfocused } || ItemOf(sender) is not { IsSelected: true } it) return;
+        // Setzt die Bindung den Wert, ist er schon gleich
+        if (ItemOf(sender) is not { IsSelected: true } it) return;
         if (Math.Abs(it.VolumeDb - e.NewValue) >= 0.05) SetVolume(it, e.NewValue);
     }
 
-    private void VolCell_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    private void VolCell_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         var it = ItemOf(sender);
         if (it == null) return;
-        int delta = e.GetCurrentPoint(null).Properties.MouseWheelDelta;
-        if (delta == 0) return;
-        SetVolume(it, it.VolumeDb + (delta > 0 ? 0.5 : -0.5));
+        if (e.Delta == 0) return;
+        SetVolume(it, it.VolumeDb + (e.Delta > 0 ? 0.5 : -0.5));
         e.Handled = true;
     }
 
