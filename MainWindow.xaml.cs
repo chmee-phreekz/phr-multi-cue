@@ -406,7 +406,7 @@ public sealed partial class MainWindow : Window
                     // pausiert: fortsetzen, sonst gewähltes (bzw. erstes) Medium abspielen
                     if (_engine.State == PlayState.Paused) { _engine.TogglePause(); return "OK PLAY"; }
                     if (_items.Count == 0) return "ERR list empty";
-                    StartPlay(Selected ?? _items[0], select: true);
+                    StartPlay(Ctx?.Cued ?? _items[0], remote: true);
                     return "OK PLAY";
                 }
                 if (arg == "NEXT") { Advance(+1); return "OK PLAY NEXT"; }
@@ -414,7 +414,7 @@ public sealed partial class MainWindow : Window
                 if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
                 {
                     if (n < 1 || n > _items.Count) return $"ERR index {n} (1-{_items.Count})";
-                    StartPlay(_items[n - 1], select: true);
+                    StartPlay(_items[n - 1], remote: true);
                     return "OK PLAY " + n;
                 }
                 return "ERR argument";
@@ -724,10 +724,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void StartPlay(MediaItem it, bool select = false)
+    /// <summary>Merkt sich ein Medium, das nicht über die Auswahl gestartet wird; Auswahl und Preview bleiben stehen.</summary>
+    private void MarkCued(MediaItem it)
+    {
+        if (Ctx is not { } ch) return;
+        ch.Cued = it;
+        if (ReferenceEquals(ch, _view)) MediaList.ScrollIntoView(it);
+    }
+
+    /// <param name="remote">true = Weiter/Zurück oder Companion, sonst Start aus der Liste.</param>
+    private void StartPlay(MediaItem it, bool remote = false)
     {
         if (_engine == null) return;
-        if (select && !ReferenceEquals(Selected, it)) Select(it);   // lädt Preview und Standby-Deck vor
+        if (remote) MarkCued(it);
         if (!CanPlay(it)) return;
         if (!_engine.Play(it)) { Notify(Loc.T("Playback failed: ", "Abspielen fehlgeschlagen: ") + it.Name); return; }
 
@@ -768,7 +777,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void Advance(int delta)
     {
-        if (AdvanceTarget(delta) is { } it) StartPlay(it, select: true);
+        if (AdvanceTarget(delta) is { } it) StartPlay(it, remote: true);
     }
 
     /// <summary>Medium, auf das Weiter/Zurück schaltet; null am Anfang der Liste oder wenn nichts abspielbar ist.</summary>
@@ -780,7 +789,7 @@ public sealed partial class MainWindow : Window
         if (baseItem == null || ReferenceEquals(baseItem, Ctx?.SyncItem))
         {
             // noch nichts auf Sendung (oder nur der Sync-Test): erste Taste startet das gewählte (bzw. erste) Medium
-            return Selected ?? _items[0];
+            return Ctx?.Cued ?? _items[0];
         }
 
         int idx = _items.IndexOf(baseItem);

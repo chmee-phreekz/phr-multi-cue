@@ -9,6 +9,7 @@ namespace PhrMultiCue.Mpv;
 internal sealed class MpvPlayer : IDisposable
 {
     public const int EvShutdown = 1;
+    public const int EvStartFile = 6;
     public const int EvEndFile = 7;
     public const int EvFileLoaded = 8;
     public const int EvPlaybackRestart = 21;
@@ -73,6 +74,20 @@ internal sealed class MpvPlayer : IDisposable
 
     public int Command(params string[] args) => Send(args, MpvNative.mpv_command);
 
+    private bool _loading;   // loadfile ist abgeschickt, die neue Datei aber noch nicht an der Reihe
+
+    /// <summary>
+    /// Lädt eine Datei. Meldungen der vorigen, die danach noch eintreffen, werden verworfen: "Datei geladen" gälte sonst
+    /// schon für die neue.
+    /// </summary>
+    public void Load(string url)
+    {
+        _loading = true;
+        DrainEvents();
+        _loading = true;
+        Command("loadfile", url, "replace");
+    }
+
     /// <summary>Kehrt sofort zurück; mpv führt den Befehl in seinem eigenen Thread aus.</summary>
     public int CommandAsync(params string[] args) => Send(args, (h, ptrs) => MpvNative.mpv_command_async(h, 0, ptrs));
 
@@ -101,6 +116,8 @@ internal sealed class MpvPlayer : IDisposable
         if (ev == IntPtr.Zero) return (0, 0);
         int id = Marshal.ReadInt32(ev, 0);
         int err = Marshal.ReadInt32(ev, 4);
+        if (id == EvStartFile) _loading = false;
+        if (_loading && id is (EvEndFile or EvFileLoaded or EvPlaybackRestart)) return (id, err);
         if (id == EvEndFile)
         {
             var data = Marshal.ReadIntPtr(ev, 16);

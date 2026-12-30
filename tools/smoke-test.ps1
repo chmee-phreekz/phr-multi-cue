@@ -162,7 +162,12 @@ try {
     Start-Sleep 2
     Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 1; ClickRow 1
-    foreach ($round in 1..4) {
+    foreach ($n in 1, 2) {
+        ClickRow $n; Start-Sleep 3; Click 'Play'; Start-Sleep 6
+        $w = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Until { (State)[1] -eq "$($n + 1)" } 25 | Out-Null; Write-Host "DIAG preloaded from ${n}: $($w.ElapsedMilliseconds) ms"
+        Start-Sleep 3
+    }
+    foreach ($round in 1..2) {
         Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep $(if ($round -le 2) { 0 } else { 6 })
         $w = [Diagnostics.Stopwatch]::StartNew(); Keys '{RIGHT}'; Until { (State)[1] -eq '2' } 25 | Out-Null; Write-Host "DIAG right: $($w.ElapsedMilliseconds) ms"
         Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
@@ -171,7 +176,7 @@ try {
     }
     Start-Sleep 1
     Get-Content "$env:TEMP\diag.txt" | ForEach-Object { "DG $_" }
-    Get-ChildItem "$env:TEMP\mpv1-deck*.txt" | ForEach-Object { "ML ===== $($_.Name)"; Get-Content $_ -Encoding UTF8 -TotalCount 2500 | ForEach-Object { "ML " + $_.Substring(0, [Math]::Min(170, $_.Length)) } }
+    Get-ChildItem "$env:TEMP\mpv1-deck*.txt" | ForEach-Object { "ML ===== $($_.Name)"; Get-Content $_ -Encoding UTF8 -TotalCount 10 | ForEach-Object { "ML " + $_.Substring(0, [Math]::Min(170, $_.Length)) } }
     exit 1
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null

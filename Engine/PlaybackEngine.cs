@@ -44,6 +44,7 @@ internal sealed class PlaybackEngine : IDisposable
     private double _imgBase;
     private bool _swapPending;                   // Standby hält das laufende Medium mit geänderten Loop-Einstellungen bereit
     private MediaItem? _afterSwap;               // vorgeladenes Medium, das dafür aus dem Standby weichen musste
+    private MediaItem? _afterTake;               // wird vorgeladen, sobald der laufende Start das Standby-Deck frei macht
     private readonly HashSet<string> _loopDataRequested = new(StringComparer.OrdinalIgnoreCase);
     private bool _reloadOnResume;                // Datei wurde ersetzt, während der Loop pausiert war
     private MediaItem? _next;                    // "Am Ende: Next": Medium, das auf das laufende folgt
@@ -284,7 +285,8 @@ internal sealed class PlaybackEngine : IDisposable
     public void Preroll(MediaItem? it)
     {
         var sb = Standby;
-        if (sb == null || _pendingTake != null || _together != null) return;
+        if (sb == null || _together != null) return;
+        if (_pendingTake != null) { _afterTake = ReferenceEquals(it, _pendingTake.Item) ? null : it; return; }
         if (_swapPending) { _afterSwap = it; return; }   // Standby ist belegt, wird nach dem Wechsel nachgeholt
 
         if (it == null || ReferenceEquals(it, Current) || it.IsBusy)
@@ -402,10 +404,11 @@ internal sealed class PlaybackEngine : IDisposable
         SetState(PlayState.Playing);
 
         bool swapped = _swapPending;
-        var next = _afterSwap;
+        var next = _afterTake ?? (swapped ? _afterSwap : null);
         _swapPending = false;
         _afterSwap = null;
-        if (swapped && next != null) Preroll(next);
+        _afterTake = null;
+        if (next != null) Preroll(next);
     }
 
     // ------------------------------------------------------------------ Steuerung
@@ -417,6 +420,7 @@ internal sealed class PlaybackEngine : IDisposable
         Dg($"play {item.Name} standby={sb?.Item?.Name} loaded={sb?.Loaded} swap={_swapPending}");
         if (sb == null || _prev == null) return false;
         CancelTogether();
+        _afterTake = null;
         if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
         sb.Player.DrainEvents();
@@ -523,6 +527,7 @@ internal sealed class PlaybackEngine : IDisposable
         CancelTogether();
         _together = token;
         _pendingTake = null;
+        _afterTake = null;
         _swapPending = false;
         _afterSwap = null;
         if (Holds(sb, item))
@@ -572,7 +577,7 @@ internal sealed class PlaybackEngine : IDisposable
             p.SetProperty("mute", it.Muted ? "yes" : "no");
         }
 
-        p.Command("loadfile", deck.Removed ? RemovedImage : seamless?.Url ?? it.Path, "replace");
+        p.Load(deck.Removed ? RemovedImage : seamless?.Url ?? it.Path);
     }
 
     /// <summary>
@@ -771,6 +776,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void StopCurrent()
     {
         _pendingTake = null;
+        _afterTake = null;
         _reloadOnResume = false;
         ForgetNext();
         CancelSwap();
@@ -818,6 +824,7 @@ internal sealed class PlaybackEngine : IDisposable
             ClearDeck(sb);
         }
         if (ReferenceEquals(_afterSwap, it)) _afterSwap = null;
+        if (ReferenceEquals(_afterTake, it)) _afterTake = null;
         if (_swapPending && ReferenceEquals(Current, it)) CancelSwap();
         if (ReferenceEquals(CueItem, it)) LoadCue(null);
     }
@@ -1028,7 +1035,7 @@ internal sealed class PlaybackEngine : IDisposable
             Failed?.Invoke(Loc.T("No playable item follows.", "Kein abspielbares Medium folgt."));
             return;
         }
-        if (ReferenceEquals(Current, next) && NextOf?.Invoke(next) is { } afterNext) Preroll(afterNext);
+        if (NextOf?.Invoke(next) is { } afterNext) Preroll(afterNext);
     }
 
     /// <summary>null, wenn nichts abspielbar ist oder schon alle Kandidaten gescheitert sind.</summary>
@@ -1049,6 +1056,8 @@ internal sealed class PlaybackEngine : IDisposable
     {
         var it = Current;
         if (it == null) return;
+        // Ein Start ist schon unterwegs: Das letzte Bild bleibt, bis er ablöst. Sonst nähme "Stop" oder "Loop" ihn zurück.
+        if (_pendingTake != null) return;
 
         // Zu früh zu Ende und die Datei nicht mehr erreichbar (z. B. Laufwerk abgezogen)
         if (!it.IsImage && !ShowsRemoved && !it.IsBusy && it.Mode == LoopMode.Once && PositionSec < it.EndEff - 1
