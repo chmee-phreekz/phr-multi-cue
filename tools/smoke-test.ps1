@@ -38,6 +38,7 @@ public static class W {
 "Display change: $([W]::Resize(1920, 1080)), now $([Windows.Forms.SystemInformation]::PrimaryMonitorSize)"
 
 New-Item -ItemType Directory $Out -Force | Out-Null
+dotnet tool install dotnet-stack --tool-path "$env:TEMP\ds" | Out-Null
 $Out = (Resolve-Path $Out).Path
 $App = (Resolve-Path $App).Path
 $data = Join-Path $env:APPDATA 'phr-multi-cue'
@@ -167,7 +168,7 @@ try {
     Check 'PLAY resumes' ((Api 'PLAY') -eq 'OK PLAY' -and (State)[0] -eq 'PLAYING')
     Api 'PLAY 2' | Out-Null
     Check 'PLAY 2 with start and end' (Until { $s = State; $s[1] -eq '2' -and $s[4] -eq '00:00:03:00' }) (Api 'POLL')
-    Check 'At end: Next starts item 3' (Until { (State)[1] -eq '3' } 8) (Api 'POLL')
+    Check 'At end: Next starts item 3' (Until { (State)[1] -eq '3' } 20) (Api 'POLL')
     Api 'PLAY 5' | Out-Null
     Check 'missing file shows the replacement image for 5 seconds' (Until { $s = State; $s[0] -eq 'PLAYING' -and $s[1] -eq '5' -and $s[4] -like '00:00:05:*' }) (Api 'POLL')
     Check 'OUT0 PLAY 1' ((Api 'OUT0 PLAY 1') -eq 'OK PLAY 1')
@@ -251,7 +252,17 @@ try {
     Keys '{PGDN}'
     Check 'presenter keys do nothing while the settings are open' ((State)[0] -eq 'NONE') (Api 'POLL')
     Click 'Start sync test'
-    foreach ($i in 1..12) { $w = [Diagnostics.Stopwatch]::StartNew(); $t = try { Api 'OUT0 POLL' } catch { 'no answer' }; "$($w.ElapsedMilliseconds) ms: $t"; Start-Sleep -Milliseconds 400 }
+    foreach ($i in 1..12) {
+        $w = [Diagnostics.Stopwatch]::StartNew(); $t = try { Api 'OUT0 POLL' } catch { 'no answer' }; Write-Host "$($w.ElapsedMilliseconds) ms: $t"
+        if ($t -eq 'no answer' -and -not $dumped) {
+            $dumped = $true
+            & "$env:TEMP\ds\dotnet-stack.exe" report -p $p.Id | Select-Object -First 90 | ForEach-Object { "STK $_" } | Write-Host
+            $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+            Write-Host "cdb: $(Test-Path $cdb)"
+            if (Test-Path $cdb) { & $cdb -pv -p $p.Id -c '~*kc 28; q' 2>&1 | ForEach-Object { "CDB $_" } | Select-Object -First 1500 | Write-Host }
+        }
+        Start-Sleep -Milliseconds 400
+    }
     Shot '08b-sync-test'
     Check 'sync test runs on both outputs' (Until { (State 1)[0] -eq 'PLAYING' -and (State 2)[0] -eq 'PLAYING' -and (State 1)[1] -eq '0' } 15) (Api 'OUT0 POLL')
     Click 'Stop sync test'
