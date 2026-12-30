@@ -53,7 +53,7 @@ function Shot([string]$name) {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp)
     try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { Write-Host "Screenshot: $_" }
-    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); if ($name -match '^(02|07|12|14)') { Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))" }; $g.Dispose(); $bmp.Dispose()
+    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); if ($name -match '^(02|04|12|14)') { Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))" }; $g.Dispose(); $bmp.Dispose()
 }
 function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
@@ -213,6 +213,15 @@ try {
     Keys '{RIGHT}'
     Check 'right arrow goes on' (Until { (State)[1] -eq '2' }) (Api 'POLL')
 
+    Api 'PLAY 4' | Out-Null; Until { $s = State; $s[1] -eq '4' -and $s[3] -gt '00:00:00:20' } | Out-Null
+    Click 'T-10'
+    Check 'T-10 jumps to 10 seconds before the end' (Until { $s = State; $s[0] -eq 'PLAYING' -and $s[5] -ge '00:00:08:00' -and $s[5] -le '00:00:10:00' } 2) (Api 'POLL')
+    Api 'PAUSE ON' | Out-Null; Click 'T-10'; Start-Sleep -Milliseconds 500
+    Check 'T-10 while paused' ((State)[0] -eq 'PAUSED' -and (State)[5] -eq '00:00:10:00') (Api 'POLL')
+    Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
+    Click 'T-10'
+    Check 'T-10 in a loop, which then goes on' ((Until { (State)[5] -ge '00:00:08:00' -and (State)[5] -le '00:00:10:00' } 2) -and (Until { (State)[5] -ge '00:00:15:00' } 14)) (Api 'POLL')
+
     # After using the preview, keys must still act on the output and not on the preview
     Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null
     Click 'Play the preview'; Start-Sleep -Milliseconds 700; Click 'Pause the preview'; Start-Sleep -Milliseconds 300
@@ -227,6 +236,8 @@ try {
     Click 'Start time hh:mm:ss:ff' 'Edit'
     Keys '00:00:01:00{ENTER}'
     Check 'typing a start time' (Until { (Saved)[1].StartSec -eq 1 }) (Saved)[1].StartSec
+    Check 'the preview shows start, end and full length' ((ById 'CueStartText').Current.Name -eq '00:00:01:00' -and (ById 'CueEndText').Current.Name -eq '00:00:05:00' -and (ById 'CueTotalText').Current.Name -eq '/ 00:00:20:00') "$((ById 'CueStartText').Current.Name) $((ById 'CueEndText').Current.Name) $((ById 'CueTotalText').Current.Name)"
+    Shot '04-times'
     Click 'Start time hh:mm:ss:ff' 'Edit'
     Keys '^aabc{ENTER}'
     $box = Find 'Start time hh:mm:ss:ff' 'Edit'

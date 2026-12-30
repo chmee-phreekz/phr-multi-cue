@@ -502,6 +502,12 @@ public sealed partial class MainWindow : Window
     {
         // In schmalen Fenstern bliebe neben den Tasten zu wenig Platz für die große Restzeit
         RemText.FontSize = Math.Clamp(16 + (e.NewSize.Width - 1160) * 0.043, 16, 28);
+        bool narrow = e.NewSize.Width < 1280, tiny = e.NewSize.Width < 1000;
+        PlayLabel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        CueSetStartBtn.SetBinding(ContentControl.ContentProperty, new TextExtension(narrow ? nameof(UiText.SetStartShort) : nameof(UiText.SetStart)));
+        CueSetEndBtn.SetBinding(ContentControl.ContentProperty, new TextExtension(narrow ? nameof(UiText.SetEndShort) : nameof(UiText.SetEnd)));
+        CueSetStartBtn.Padding = CueSetEndBtn.Padding = new Thickness(narrow ? 10 : 14, 0, narrow ? 10 : 14, 0);
+        CueGoStartBtn.Visibility = CueGoEndBtn.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
         UpdateFrames();
     }
 
@@ -844,6 +850,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void Pause_Click(object sender, RoutedEventArgs e) => _engine?.TogglePause();
+    private void Jump_Click(object sender, RoutedEventArgs e) => _engine?.JumpToRemaining(10);
     private void Stop_Click(object sender, RoutedEventArgs e) => _engine?.Stop();
 
     private void ToggleOutput_Click(object sender, RoutedEventArgs e)
@@ -857,7 +864,7 @@ public sealed partial class MainWindow : Window
         if (_closed || _engine == null) return;
         var state = _engine.State;
         bool any = _engine.Current != null;
-        PauseBtn.IsEnabled = StopBtn.IsEnabled = any;
+        PauseBtn.IsEnabled = StopBtn.IsEnabled = JumpBtn.IsEnabled = any;
         bool waiting = state is PlayState.Paused or PlayState.Held;
         PauseBtn.Background = waiting ? Res("NoticeBrush") : Brushes.Transparent;
         PauseBtn.Foreground = Res(waiting ? "DarkInkBrush" : "InkBrush");
@@ -955,9 +962,22 @@ public sealed partial class MainWindow : Window
         SetTip(CuePlayBtn, playing ? Loc.T("Pause the preview", "Vorschau anhalten") : Loc.T("Play the preview", "Vorschau abspielen"));
     }
 
+    /// <summary>Gesamtlänge der Datei, dazu Start und Ende, soweit sie gesetzt sind.</summary>
+    private void UpdateCueTimes()
+    {
+        var it = _view?.Engine?.CueItem;
+        CueTotalText.Text = "/ " + (it?.DurationText ?? "--:--:--:--");
+        CueStartInfo.Visibility = it is { IsImage: false, HasOwnStart: true } ? Visibility.Visible : Visibility.Hidden;
+        CueEndInfo.Visibility = it is { IsImage: false, HasOwnEnd: true } ? Visibility.Visible : Visibility.Hidden;
+        if (it == null) return;
+        CueStartText.Text = it.StartText;
+        CueEndText.Text = it.EndText;
+    }
+
     /// <summary>Heller Abschnitt der Zeitleiste zwischen Start und Ende.</summary>
     private void UpdateCueRange()
     {
+        UpdateCueTimes();
         const double thumb = SeekSlider.ThumbSize;
         var it = _view?.Engine?.CueItem;
         double width = CueSlider.ActualWidth - thumb;
@@ -992,6 +1012,13 @@ public sealed partial class MainWindow : Window
         if (_cueUpdating || _engine == null) return;
         _engine.CueSeek(e.NewValue);
     }
+
+    /// <summary>
+    /// Nach der Maus darf der Tastaturfokus nicht in der Preview bleiben: Leertaste, Eingabe und Pfeiltasten (Presenter)
+    /// würden sonst die Preview bedienen statt der Ausgabe. Wer mit Tab hineingeht, behält ihn.
+    /// </summary>
+    private void CueCell_MouseUp(object sender, MouseButtonEventArgs e) =>
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => { if (CueCell.IsKeyboardFocusWithin) MediaList.Focus(); });
 
     private void CuePlay_Click(object sender, RoutedEventArgs e) => _engine?.CueTogglePlay();
     private void CueStepBack_Click(object sender, RoutedEventArgs e) => _engine?.CueStep(false);

@@ -91,7 +91,9 @@ Click a row to select it. Only the selected row shows fields for editing; all ot
 | Start / End | Start and end time as `hh:mm:ss:ff`; `—` means the beginning or end of the file |
 | Level | Mute button and level in dB; use the slider, type a value or use the mouse wheel (0.5 dB steps) |
 
-Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. For videos and audio, you can also set start and end from the current preview position with **Set start** and **Set end**. The bright part of the preview timeline is the part that will play.
+Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. For videos and audio, you can also set start and end from the current preview position with **Set start** and **Set end**. The bright part of the preview timeline is the part that will play. The preview also shows the full length of the file next to the position, and the start and end time on either side of the buttons once they are set.
+
+**T-10** next to the pause button of the output jumps to 10 seconds before the end time of the running item, or to its start if it is shorter. A paused item stays paused; an item holding its last frame plays again.
 
 The thumbnails come from Windows. Files for which Windows has no thumbnail show an icon instead.
 
@@ -155,7 +157,7 @@ The image is part of the executable. To use your own, put a PNG as `Assets\File-
 | Delete | Remove the selected item |
 | Ctrl+Z | Undo the last removal |
 
-The control window must have focus. Arrow keys keep their normal function while you are editing a field.
+The control window must have focus. Arrow keys keep their normal function while you are editing a field. After you use the preview with the mouse, the keys act on the output again.
 
 ### Language
 
@@ -372,7 +374,7 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.8.
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.8.
 
 That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
 

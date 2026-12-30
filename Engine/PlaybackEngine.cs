@@ -121,7 +121,13 @@ internal sealed class PlaybackEngine : IDisposable
 
         _prev = CreatePlayer(programMonitorHandle, withAudio: false);
         _cue = CreatePlayer(cueHandle, withAudio: false);
-        _prev.FileLoaded += () => { if (Current != null && _prev != null && _live != null) ApplyLoop(_prev, Current, _live); };
+        _prev.FileLoaded += () =>
+        {
+            if (Current == null || _prev == null || _live == null) return;
+            ApplyLoop(_prev, Current, _live);
+            // Stand der Monitor am Ende des vorigen Mediums, hält mpv ihn vor dem Laden manchmal noch einmal an
+            _prev.SetProperty("pause", State == PlayState.Playing ? "no" : "yes");
+        };
 
         // Input: vor allem Nachrangigen, aber nach dem Zeichnen. Sonst friert die Anzeige ein, wenn mpv auf einem
         // ausgelasteten PC so langsam antwortet, dass ein Durchlauf länger dauert als der Takt.
@@ -710,6 +716,34 @@ internal sealed class PlaybackEngine : IDisposable
                 Restart(Current); // am Ende im Standbild: erneut von vorn
                 break;
         }
+    }
+
+    /// <summary>
+    /// Springt im laufenden Medium auf diese Restzeit, bei kürzeren Medien an den Anfang. Ein pausiertes bleibt pausiert,
+    /// ein am letzten Bild stehendes läuft wieder los.
+    /// </summary>
+    public void JumpToRemaining(double seconds)
+    {
+        if (Current is not { } it || _live is not { Loaded: true } live || _reloadOnResume) return;
+        double target = Math.Max(CurrentStart, CurrentEnd - seconds);
+        bool wasHeld = State == PlayState.Held;
+
+        if (it.IsImage || ShowsRemoved)
+        {
+            _imgBase = target;
+            if (State == PlayState.Paused) _imgSw.Reset(); else _imgSw.Restart();
+        }
+        else
+        {
+            // Im nahtlosen Loop liegt das Ziel im gerade laufenden Durchlauf der Zeitleiste
+            double at = target;
+            if (live.Loop is { } l) at = (live.LastPass ?? l.PassAt(_out?.GetDouble("time-pos") ?? 0)) * l.Length + target - l.Start;
+            foreach (var p in new[] { _out, _prev }) p?.Command("seek", MpvPlayer.Num(at), "absolute+exact");
+            if (wasHeld) SetBoth("pause", "no");
+            _lastEnd = DateTime.UtcNow;   // bis der Sprung ausgeführt ist, meldet mpv noch das alte Ende
+        }
+        PositionSec = target;
+        if (wasHeld) SetState(PlayState.Playing);
     }
 
     /// <summary>Erneut von vorn. Wird die Datei gerade ersetzt, bleibt das stehende Bild; fehlt sie, erscheint das Ersatzbild.</summary>
