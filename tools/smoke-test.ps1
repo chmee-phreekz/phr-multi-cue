@@ -53,7 +53,7 @@ function Shot([string]$name) {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp)
     try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { Write-Host "Screenshot: $_" }
-    $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
+    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); if ($name -match '^(02|07|12|14)') { Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))" }; $g.Dispose(); $bmp.Dispose()
 }
 function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
@@ -97,6 +97,16 @@ function Find([string]$name, [string]$type = '', $root = $script:win) {
         if (-not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 0) { return $e }
     }
 }
+function ById([string]$id) {
+    return $script:win.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty), $id))
+}
+# Text of an open tooltip; it is a window of its own
+function FindLike([string]$pattern) {
+    $cond = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $script:p.Id
+    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $cond)) {
+        foreach ($e in @($w) + @($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))) { if ($e.Current.Name -like $pattern) { return $e } }
+    }
+}
 function MoveTo([double]$x, [double]$y) { [W]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 40 }
 function Down { [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }
 function Up { [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 150 }
@@ -137,7 +147,9 @@ function Item([string]$name, [string]$mode, [string]$end, [double]$start = 0, [d
 }
 $fields = (Item 'a.mp4' 'Once' 'Stop').Keys | Sort-Object
 $list1 = @((Item 'a.mp4' 'Loop' 'Stop'), (Item 'b.mp4' 'Once' 'Next' 2 5), (Item 'still.png' 'Once' 'Pause'), (Item 'c.mp4' 'Once' 'Stop'), (Item 'gone.mp4' 'Once' 'Stop'))
-$list2 = @((Item 'c.mp4' 'Loop' 'Stop'), (Item 'a.mp4' 'Once' 'Stop'))
+$long = "2026-12-30_Conference_Opening-Trailer_Main-Stage_$('very-long-' * 9)name_1080p50_v12_final.mp4"
+Copy-Item "$media\b.mp4" "$media\$long"
+$list2 = @((Item 'c.mp4' 'Loop' 'Stop'), (Item 'a.mp4' 'Once' 'Stop'), (Item $long 'Once' 'Stop'))
 $utf8 = New-Object Text.UTF8Encoding $false
 [IO.File]::WriteAllText("$old\playlist.json", (ConvertTo-Json $list1), $utf8)
 [IO.File]::WriteAllText("$old\playlist2.json", (ConvertTo-Json $list2), $utf8)
@@ -148,7 +160,7 @@ try {
     # ---------------------------------------------------------------- Start, lists, API
     Check 'app starts and answers on port 9300' (Start-App)
     Start-Sleep 2
-    Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;2|c.mp4;*') (Api 'LIST')
+    Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
     Start-Sleep 1
@@ -162,6 +174,13 @@ try {
     $t1 = (State)[3]; Start-Sleep 2; $t2 = (State)[3]
     Check 'time advances' ($t1 -match '^\d\d:\d\d:\d\d:\d\d$' -and $t2 -gt $t1) "$t1 $t2"
     Shot '02-playing'
+    # Every digit takes the same space, otherwise the times would jitter while they run
+    $widths = @{}
+    foreach ($i in 1..15) {
+        foreach ($id in 'ElapsedText', 'RemText') { $r = (ById $id).Current; $widths["$id $($r.BoundingRectangle.X) $($r.BoundingRectangle.Width)"] = $r.Name }
+        Start-Sleep -Milliseconds 130
+    }
+    Check 'running times keep their place and width' ($widths.Count -eq 2) ($widths.Keys -join ', ')
     Check 'output 2 is independent' ((State 2)[0] -eq 'NONE')
     Check 'PAUSE ON' ((Api 'PAUSE ON') -eq 'OK PAUSE' -and (State)[0] -eq 'PAUSED')
     Check 'PLAY resumes' ((Api 'PLAY') -eq 'OK PLAY' -and (State)[0] -eq 'PLAYING')
@@ -247,8 +266,14 @@ try {
     Keys '^z^z'
     Check 'Ctrl+Z twice brings both back' (Until { (Names) -eq 'b.mp4,a.mp4,still.png,c.mp4,gone.mp4' }) (Names)
 
+    $width = (Row 1).Width
     Click 'Output 2'; Start-Sleep -Milliseconds 700
     Shot '07-output-2'
+    $r = Row 3
+    Check 'a long file name does not widen the list' ($r.Width -eq $width -and $r.Right -lt $win.Current.BoundingRectangle.Right) "$($r.Width) instead of $width"
+    MoveTo ($r.X + 180) ($r.Y + 22); Start-Sleep -Milliseconds 1500
+    Check 'the tooltip shows the whole name and the file details' ($null -ne (FindLike "$long*1920*MB*"))
+    Shot '07b-tooltip'
     Check 'monitors of output 2 have the right size' (Monitors)
     Click 'Output 1'
 

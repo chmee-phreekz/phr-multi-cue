@@ -5,7 +5,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- Einzige Stelle für die Versionsnummer; Titelleiste und Release lesen sie von hier -->
-    <Version>0.9.7</Version>
+    <Version>0.9.8</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Herausgeber: "Firma" in den Dateieigenschaften der EXE -->
     <Authors>chmee-phreekz</Authors>

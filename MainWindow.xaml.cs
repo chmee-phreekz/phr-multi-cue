@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
     private ToggleButton CreateOutputTab(OutputChannel ch)
     {
         // Feste Breite: die Reiter dürfen nicht unter dem Mauszeiger wandern, wenn ein Medium startet oder endet
-        var time = new TextBlock { Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
+        var time = new TimeText { Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
         _tabTimes[ch] = time;
 
         var content = new Stack { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -157,7 +157,7 @@ public sealed partial class MainWindow : Window
         return tab;
     }
 
-    private readonly Dictionary<OutputChannel, TextBlock> _tabTimes = new();
+    private readonly Dictionary<OutputChannel, TimeText> _tabTimes = new();
 
     /// <summary>Restzeit im Reiter, auch für Outputs, die gerade nicht gezeigt werden.</summary>
     private void UpdateTabTime(OutputChannel ch)

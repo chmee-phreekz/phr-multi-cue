@@ -6,7 +6,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.7
+**Version:** 0.9.8
 
 > **Status:** early development. Every change is built and tested automatically on a Windows server, but not on real output displays. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -84,6 +84,7 @@ Click a row to select it. Only the selected row shows fields for editing; all ot
 | Column | Meaning |
 |---|---|
 | No. | Number for the API, for example `PLAY 3`. Point at a row and click here to play the item. On the output, the row is tinted in the colour of the output |
+| Name | File name, shortened if it is too long; point at it for the whole name, the folder, format, codecs, length, size and date of the file |
 | Length | Time between start and end |
 | Format | Resolution and frame rate, or `Audio`; point at it for the codecs |
 | At end | `Loop`, `Stop` (black), `Pause` (hold the last frame) or `Next` (play the next item, see [Playlists](#playlists)) |
@@ -371,7 +372,7 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.7.
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.8.
 
 That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
 
