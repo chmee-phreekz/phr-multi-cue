@@ -123,8 +123,9 @@ internal sealed class PlaybackEngine : IDisposable
         _cue = CreatePlayer(cueHandle, withAudio: false);
         _prev.FileLoaded += () => { if (Current != null && _prev != null && _live != null) ApplyLoop(_prev, Current, _live); };
 
-        // Normal: Die Vorgabe "Background" käme erst nach Eingaben und Zeichnen der Oberfläche dran
-        _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(40) };
+        // Input: vor allem Nachrangigen, aber nach dem Zeichnen. Sonst friert die Anzeige ein, wenn mpv auf einem
+        // ausgelasteten PC so langsam antwortet, dass ein Durchlauf länger dauert als der Takt.
+        _timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(40) };
         _timer.Tick += (_, _) => OnTick();
         _timer.Start();
     }

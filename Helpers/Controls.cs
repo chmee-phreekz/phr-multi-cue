@@ -111,8 +111,13 @@ public sealed class FontIcon : TextBlock
     {
         FontFamily = Icons;
         FontWeight = FontWeights.Normal;
-        HorizontalAlignment = HorizontalAlignment.Center;
-        VerticalAlignment = VerticalAlignment.Center;
+    }
+
+    // Als Vorgabe, nicht im Konstruktor: Dort gesetzte Werte hätten Vorrang vor denen in einer Vorlage
+    static FontIcon()
+    {
+        HorizontalAlignmentProperty.OverrideMetadata(typeof(FontIcon), new FrameworkPropertyMetadata(HorizontalAlignment.Center));
+        VerticalAlignmentProperty.OverrideMetadata(typeof(FontIcon), new FrameworkPropertyMetadata(VerticalAlignment.Center));
     }
 }
 
