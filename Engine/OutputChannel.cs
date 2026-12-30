@@ -13,7 +13,23 @@ internal sealed class OutputChannel
     public PlaybackEngine? Engine { get; set; }
     public NativeHost? CueHost { get; set; }
     public NativeHost? ProgHost { get; set; }
-    public MediaItem? Selected { get; set; }
+    /// <summary>In der Liste gewählt, liegt in der Preview. Eine neue Auswahl gilt auch als nächstes Ziel.</summary>
+    public MediaItem? Selected
+    {
+        get => _selected;
+        set { _selected = value; _cued = null; }
+    }
+    private MediaItem? _selected, _cued;
+
+    /// <summary>
+    /// Was "Play" über Companion oder "Weiter" ohne laufendes Medium startet: das zuletzt per Weiter, Zurück oder Companion
+    /// geschaltete Medium, solange danach nichts gewählt wurde, sonst das gewählte. Preview und Auswahl bleiben davon unberührt.
+    /// </summary>
+    public MediaItem? Cued
+    {
+        get => _cued != null && Items.Contains(_cued) ? _cued : _selected;
+        set => _cued = value;
+    }
     /// <summary>Testclip des Sync-Tests auf diesem Output; steht nicht in der Medienliste.</summary>
     public MediaItem? SyncItem { get; set; }
 

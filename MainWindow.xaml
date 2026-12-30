@@ -50,7 +50,7 @@
                             </Grid>
                         </Button>
 
-                        <h:GapGrid Grid.Column="1" ColumnGap="12">
+                        <h:GapGrid Grid.Column="1" ColumnGap="12" Background="Transparent" ToolTip="{Binding InfoText}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
@@ -66,7 +66,7 @@
                                 </Grid>
                             </Border>
                             <TextBlock Grid.Column="1" Text="{Binding Name, Mode=OneWay}" FontSize="14" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Name, Mode=OneWay}" Foreground="{Binding NameBrush}"/>
+                                       TextTrimming="CharacterEllipsis" Foreground="{Binding NameBrush}"/>
                         </h:GapGrid>
 
                         <TextBlock Grid.Column="2" Text="{Binding LengthText}" Style="{StaticResource CellStyle}"/>
@@ -181,7 +181,7 @@
 
             <!-- Preview -->
             <Border Grid.Column="0" Style="{StaticResource CardStyle}">
-                <Grid x:Name="CueCell" SizeChanged="CueCell_SizeChanged">
+                <Grid x:Name="CueCell" SizeChanged="CueCell_SizeChanged" PreviewMouseLeftButtonUp="CueCell_MouseUp">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="44"/>
                         <RowDefinition Height="Auto"/>
@@ -193,10 +193,13 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{h:Text PreviewHeader}" Style="{StaticResource CardTitleStyle}"/>
-                        <TextBlock x:Name="CueName" Grid.Column="1" Style="{StaticResource CardNameStyle}"/>
-                        <TextBlock x:Name="CueText" Grid.Column="2" Style="{StaticResource CardTitleStyle}" Text="--:--:--:--"/>
+                        <TextBlock x:Name="CueName" Grid.Column="1" Style="{StaticResource CardNameStyle}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <h:TimeText x:Name="CueText" Grid.Column="2" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Text="--:--:--:--"/>
+                        <h:TimeText x:Name="CueTotalText" Grid.Column="3" FontSize="14" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                    ToolTip="{h:Text CueTotalTip}"/>
                     </h:GapGrid>
 
                     <!-- Enthält je Output ein natives Fenster für mpv. Darüber kann WPF nichts zeichnen, nur eigene Fenster (Menüs, Hinweise). -->
@@ -218,11 +221,16 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="CueSetStartBtn" Style="{StaticResource PillButtonStyle}" HorizontalAlignment="Left"
-                                Content="{h:Text SetStart}" Click="CueSetStart_Click"
-                                ToolTip="{h:Text SetStartTip}"/>
+                        <!-- Außen die gesetzten Zeiten; leer, solange das ganze Medium spielt -->
+                        <h:Stack x:Name="CueStartInfo" VerticalAlignment="Center" HorizontalAlignment="Left">
+                            <h:TimeText x:Name="CueStartText" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Start" FontSize="13" Foreground="{StaticResource MutedBrush}"/>
+                        </h:Stack>
                         <h:Stack x:Name="CueTransport" Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                            <Button Style="{StaticResource IconButtonStyle}" Click="CueGoStart_Click"
+                            <Button x:Name="CueSetStartBtn" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0"
+                                    Content="{h:Text SetStart}" Click="CueSetStart_Click"
+                                    ToolTip="{h:Text SetStartTip}" AutomationProperties.Name="{h:Text SetStart}"/>
+                            <Button x:Name="CueGoStartBtn" Style="{StaticResource IconButtonStyle}" Click="CueGoStart_Click"
                                     ToolTip="{h:Text GoToStart}"
                                     AutomationProperties.Name="{h:Text GoToStart}">
                                 <h:FontIcon Text="&#xE892;" FontSize="16"/>
@@ -241,15 +249,19 @@
                                     AutomationProperties.Name="{h:Text FrameForwardTip}">
                                 <h:FontIcon Text="&#xE76C;" FontSize="14"/>
                             </Button>
-                            <Button Style="{StaticResource IconButtonStyle}" Click="CueGoEnd_Click"
+                            <Button x:Name="CueGoEndBtn" Style="{StaticResource IconButtonStyle}" Click="CueGoEnd_Click"
                                     ToolTip="{h:Text GoToEnd}"
                                     AutomationProperties.Name="{h:Text GoToEnd}">
                                 <h:FontIcon Text="&#xE893;" FontSize="16"/>
                             </Button>
+                            <Button x:Name="CueSetEndBtn" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0"
+                                    Content="{h:Text SetEnd}" Click="CueSetEnd_Click"
+                                    ToolTip="{h:Text SetEndTip}" AutomationProperties.Name="{h:Text SetEnd}"/>
                         </h:Stack>
-                        <Button x:Name="CueSetEndBtn" Grid.Column="2" Style="{StaticResource PillButtonStyle}" HorizontalAlignment="Right"
-                                Content="{h:Text SetEnd}" Click="CueSetEnd_Click"
-                                ToolTip="{h:Text SetEndTip}"/>
+                        <h:Stack x:Name="CueEndInfo" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <h:TimeText x:Name="CueEndText" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="{h:Text ColumnEnd}" FontSize="13" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                        </h:Stack>
                     </Grid>
                 </Grid>
             </Border>
@@ -272,7 +284,7 @@
                         </Grid.ColumnDefinitions>
                         <Border x:Name="ProgramBadge" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ProgramHeader" Grid.Column="1" Text="Output" Style="{StaticResource CardTitleStyle}"/>
-                        <TextBlock x:Name="NowText" Grid.Column="2" Style="{StaticResource CardNameStyle}"/>
+                        <TextBlock x:Name="NowText" Grid.Column="2" Style="{StaticResource CardNameStyle}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <Button x:Name="OutputBtn" Grid.Column="3" Style="{StaticResource PillButtonStyle}" Height="32" h:Ui.Radius="16"
                                 Click="ToggleOutput_Click">
                             <h:Stack Orientation="Horizontal" Spacing="8">
@@ -297,8 +309,8 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <h:Stack VerticalAlignment="Center" ToolTip="{h:Text ElapsedTip}">
-                            <TextBlock x:Name="ElapsedText" FontSize="14" FontWeight="SemiBold" Text="--:--:--:--"/>
-                            <TextBlock x:Name="TotalText" FontSize="14" Foreground="{StaticResource MutedBrush}" Text="--:--:--:--"/>
+                            <h:TimeText x:Name="ElapsedText" HorizontalAlignment="Left" FontSize="14" FontWeight="SemiBold" Text="--:--:--:--"/>
+                            <h:TimeText x:Name="TotalText" HorizontalAlignment="Left" FontSize="14" Foreground="{StaticResource MutedBrush}" Text="--:--:--:--"/>
                         </h:Stack>
                         <h:Stack Grid.Column="1" Orientation="Horizontal" Spacing="4">
                             <Button Style="{StaticResource IconButtonStyle}" Click="Prev_Click"
@@ -312,15 +324,17 @@
                                 <h:FontIcon Text="&#xE71A;" FontSize="16"/>
                             </Button>
                             <Button x:Name="PlayBtn" Style="{StaticResource MainButtonStyle}" Click="Play_Click" Margin="4,0"
-                                    ToolTip="{h:Text PlayTip}">
+                                    ToolTip="{h:Text PlayTip}" AutomationProperties.Name="{h:Text Play}">
                                 <h:Stack Orientation="Horizontal" Spacing="8">
                                     <h:FontIcon Text="&#xE768;" FontSize="16"/>
-                                    <TextBlock Text="{h:Text Play}"/>
+                                    <TextBlock x:Name="PlayLabel" Text="{h:Text Play}"/>
                                 </h:Stack>
                             </Button>
                             <Button x:Name="PauseBtn" Style="{StaticResource IconButtonStyle}" Click="Pause_Click">
                                 <h:FontIcon Text="&#xE769;" FontSize="16"/>
                             </Button>
+                            <Button x:Name="JumpBtn" Style="{StaticResource IconButtonStyle}" Width="52" Click="Jump_Click" Content="T-10"
+                                    ToolTip="{h:Text JumpTip}" AutomationProperties.Name="T-10"/>
                             <Button Style="{StaticResource IconButtonStyle}" Click="Next_Click"
                                     ToolTip="{h:Text NextTip}"
                                     AutomationProperties.Name="{h:Text NextTip}">
@@ -328,8 +342,8 @@
                             </Button>
                         </h:Stack>
                         <h:Stack Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock x:Name="RemText" FontSize="28" LineHeight="32" LineStackingStrategy="BlockLineHeight"
-                                       FontWeight="SemiBold" HorizontalAlignment="Right" Text="--:--:--:--"
+                            <h:TimeText x:Name="RemText" FontSize="28" Height="32"
+                                        FontWeight="SemiBold" HorizontalAlignment="Right" Text="--:--:--:--"
                                        ToolTip="{h:Text RemainingTip}"/>
                             <TextBlock x:Name="AfterText" FontSize="13" Foreground="{StaticResource MutedBrush}"
                                        TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
@@ -365,7 +379,8 @@
             <Grid>
                 <ScrollViewer x:Name="ListScroll" Style="{StaticResource ScrollStyle}" HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled">
-                    <Grid MinWidth="1104">
+                    <!-- Feste Breite: Bei Width="Auto" misst der ScrollViewer ohne Grenze, dann bestimmt der längste Dateiname die Spalten -->
+                    <Grid MinWidth="1104" Width="{Binding ViewportWidth, ElementName=ListScroll}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="36"/>
                             <RowDefinition Height="*"/>

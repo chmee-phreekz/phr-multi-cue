@@ -57,7 +57,7 @@ public sealed partial class MainWindow
             if (number == null && ch.Engine?.State == PlayState.Paused) resume.Add(ch);
             else if (number is { } n && (n < 1 || n > ch.Items.Count)) errors.Add($"{ch.Number};ERR index {n} (1-{ch.Items.Count})");
             else if (ch.Items.Count == 0) errors.Add($"{ch.Number};ERR list empty");
-            else starts.Add((ch, number is { } i ? ch.Items[i - 1] : ch.Selected ?? ch.Items[0]));
+            else starts.Add((ch, number is { } i ? ch.Items[i - 1] : ch.Cued ?? ch.Items[0]));
         }
         TogglePauseTogether(resume, pause: false);
         StartAll(starts, errors);
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         {
             bool ok = For(ch, () =>
             {
-                if (!ReferenceEquals(ch.Selected, it)) Select(it);
+                MarkCued(it);
                 return ch.Engine != null && CanPlay(it);
             });
             if (ok) starts.Add((ch, it));

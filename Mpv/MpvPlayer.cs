@@ -9,6 +9,7 @@ namespace PhrMultiCue.Mpv;
 internal sealed class MpvPlayer : IDisposable
 {
     public const int EvShutdown = 1;
+    public const int EvStartFile = 6;
     public const int EvEndFile = 7;
     public const int EvFileLoaded = 8;
     public const int EvPlaybackRestart = 21;
@@ -46,7 +47,7 @@ internal sealed class MpvPlayer : IDisposable
     }
 
     public bool SetProperty(string name, string value) =>
-        _h != IntPtr.Zero && MpvNative.mpv_set_property_string(_h, name, value) >= 0;
+        _h != IntPtr.Zero && (Deferred ? CommandAsync("set", name, value) : MpvNative.mpv_set_property_string(_h, name, value)) >= 0;
 
     public string? GetString(string name)
     {
@@ -71,7 +72,30 @@ internal sealed class MpvPlayer : IDisposable
         return s switch { "yes" => true, "no" => false, _ => null };
     }
 
-    public int Command(params string[] args) => Send(args, MpvNative.mpv_command);
+    public int Command(params string[] args) => Deferred ? CommandAsync(args) : Send(args, MpvNative.mpv_command);
+
+    /// <summary>
+    /// Für die Monitore: Befehle und Einstellungen kehren sofort zurück, mpv arbeitet sie der Reihe nach ab. Ein Player, der
+    /// gerade lädt oder dekodiert, hält so weder die Oberfläche noch das Umschalten der Ausgabe auf.
+    /// </summary>
+    public bool Deferred { get; set; }
+
+    /// <summary>Eine Datei wird geladen, ihr erstes Bild steht noch nicht. Abfragen würden solange warten.</summary>
+    public bool Loading { get; private set; }
+
+    private bool _loading;   // loadfile ist abgeschickt, die neue Datei aber noch nicht an der Reihe
+
+    /// <summary>
+    /// Lädt eine Datei. Meldungen der vorigen, die danach noch eintreffen, werden verworfen: "Datei geladen" gälte sonst
+    /// schon für die neue.
+    /// </summary>
+    public void Load(string url)
+    {
+        _loading = true;
+        DrainEvents();
+        _loading = Loading = true;
+        Command("loadfile", url, "replace");
+    }
 
     /// <summary>Kehrt sofort zurück; mpv führt den Befehl in seinem eigenen Thread aus.</summary>
     public int CommandAsync(params string[] args) => Send(args, (h, ptrs) => MpvNative.mpv_command_async(h, 0, ptrs));
@@ -101,6 +125,9 @@ internal sealed class MpvPlayer : IDisposable
         if (ev == IntPtr.Zero) return (0, 0);
         int id = Marshal.ReadInt32(ev, 0);
         int err = Marshal.ReadInt32(ev, 4);
+        if (id == EvStartFile) _loading = false;
+        if (_loading && id is (EvEndFile or EvFileLoaded or EvPlaybackRestart)) return (id, err);
+        if (id is EvEndFile or EvPlaybackRestart) Loading = false;
         if (id == EvEndFile)
         {
             var data = Marshal.ReadIntPtr(ev, 16);

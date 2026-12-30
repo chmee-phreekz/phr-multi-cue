@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
     private ToggleButton CreateOutputTab(OutputChannel ch)
     {
         // Feste Breite: die Reiter dürfen nicht unter dem Mauszeiger wandern, wenn ein Medium startet oder endet
-        var time = new TextBlock { Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
+        var time = new TimeText { Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
         _tabTimes[ch] = time;
 
         var content = new Stack { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -157,7 +157,7 @@ public sealed partial class MainWindow : Window
         return tab;
     }
 
-    private readonly Dictionary<OutputChannel, TextBlock> _tabTimes = new();
+    private readonly Dictionary<OutputChannel, TimeText> _tabTimes = new();
 
     /// <summary>Restzeit im Reiter, auch für Outputs, die gerade nicht gezeigt werden.</summary>
     private void UpdateTabTime(OutputChannel ch)
@@ -406,7 +406,7 @@ public sealed partial class MainWindow : Window
                     // pausiert: fortsetzen, sonst gewähltes (bzw. erstes) Medium abspielen
                     if (_engine.State == PlayState.Paused) { _engine.TogglePause(); return "OK PLAY"; }
                     if (_items.Count == 0) return "ERR list empty";
-                    StartPlay(Selected ?? _items[0], select: true);
+                    StartPlay(Ctx?.Cued ?? _items[0], remote: true);
                     return "OK PLAY";
                 }
                 if (arg == "NEXT") { Advance(+1); return "OK PLAY NEXT"; }
@@ -414,7 +414,7 @@ public sealed partial class MainWindow : Window
                 if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
                 {
                     if (n < 1 || n > _items.Count) return $"ERR index {n} (1-{_items.Count})";
-                    StartPlay(_items[n - 1], select: true);
+                    StartPlay(_items[n - 1], remote: true);
                     return "OK PLAY " + n;
                 }
                 return "ERR argument";
@@ -502,6 +502,12 @@ public sealed partial class MainWindow : Window
     {
         // In schmalen Fenstern bliebe neben den Tasten zu wenig Platz für die große Restzeit
         RemText.FontSize = Math.Clamp(16 + (e.NewSize.Width - 1160) * 0.043, 16, 28);
+        bool narrow = e.NewSize.Width < 1280, tiny = e.NewSize.Width < 1000;
+        PlayLabel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        CueSetStartBtn.SetBinding(ContentControl.ContentProperty, new TextExtension(narrow ? nameof(UiText.SetStartShort) : nameof(UiText.SetStart)));
+        CueSetEndBtn.SetBinding(ContentControl.ContentProperty, new TextExtension(narrow ? nameof(UiText.SetEndShort) : nameof(UiText.SetEnd)));
+        CueSetStartBtn.Padding = CueSetEndBtn.Padding = new Thickness(narrow ? 10 : 14, 0, narrow ? 10 : 14, 0);
+        CueGoStartBtn.Visibility = CueGoEndBtn.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
         UpdateFrames();
     }
 
@@ -718,10 +724,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void StartPlay(MediaItem it, bool select = false)
+    /// <summary>Merkt sich ein Medium, das nicht über die Auswahl gestartet wird; Auswahl und Preview bleiben stehen.</summary>
+    private void MarkCued(MediaItem it)
+    {
+        if (Ctx is not { } ch) return;
+        ch.Cued = it;
+        if (ReferenceEquals(ch, _view)) MediaList.ScrollIntoView(it);
+    }
+
+    /// <param name="remote">true = Weiter/Zurück oder Companion, sonst Start aus der Liste.</param>
+    private void StartPlay(MediaItem it, bool remote = false)
     {
         if (_engine == null) return;
-        if (select && !ReferenceEquals(Selected, it)) Select(it);   // lädt Preview und Standby-Deck vor
+        if (remote) MarkCued(it);
         if (!CanPlay(it)) return;
         if (!_engine.Play(it)) { Notify(Loc.T("Playback failed: ", "Abspielen fehlgeschlagen: ") + it.Name); return; }
 
@@ -762,7 +777,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void Advance(int delta)
     {
-        if (AdvanceTarget(delta) is { } it) StartPlay(it, select: true);
+        if (AdvanceTarget(delta) is { } it) StartPlay(it, remote: true);
     }
 
     /// <summary>Medium, auf das Weiter/Zurück schaltet; null am Anfang der Liste oder wenn nichts abspielbar ist.</summary>
@@ -774,7 +789,7 @@ public sealed partial class MainWindow : Window
         if (baseItem == null || ReferenceEquals(baseItem, Ctx?.SyncItem))
         {
             // noch nichts auf Sendung (oder nur der Sync-Test): erste Taste startet das gewählte (bzw. erste) Medium
-            return Selected ?? _items[0];
+            return Ctx?.Cued ?? _items[0];
         }
 
         int idx = _items.IndexOf(baseItem);
@@ -811,7 +826,8 @@ public sealed partial class MainWindow : Window
         if (_listDragging && e.Key == Key.Escape) { e.Handled = true; EndReorder(keep: false); return; }
 
         // Eingabe in Textfeldern/Auswahlfeldern nicht stören (Pfeiltasten gehören dort dem Feld)
-        bool editing = e.OriginalSource is TextBox or ComboBox or ComboBoxItem or Slider;
+        // Regler zählen nicht dazu: Links/Rechts schalten immer die Ausgabe, ein Regler folgt weiter Hoch/Runter
+        bool editing = e.OriginalSource is TextBox or ComboBox or ComboBoxItem;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // mit Alt meldet WPF die Taste als SystemKey
         bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt), ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 
@@ -844,6 +860,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void Pause_Click(object sender, RoutedEventArgs e) => _engine?.TogglePause();
+    private void Jump_Click(object sender, RoutedEventArgs e) => _engine?.JumpToRemaining(10);
     private void Stop_Click(object sender, RoutedEventArgs e) => _engine?.Stop();
 
     private void ToggleOutput_Click(object sender, RoutedEventArgs e)
@@ -857,7 +874,7 @@ public sealed partial class MainWindow : Window
         if (_closed || _engine == null) return;
         var state = _engine.State;
         bool any = _engine.Current != null;
-        PauseBtn.IsEnabled = StopBtn.IsEnabled = any;
+        PauseBtn.IsEnabled = StopBtn.IsEnabled = JumpBtn.IsEnabled = any;
         bool waiting = state is PlayState.Paused or PlayState.Held;
         PauseBtn.Background = waiting ? Res("NoticeBrush") : Brushes.Transparent;
         PauseBtn.Foreground = Res(waiting ? "DarkInkBrush" : "InkBrush");
@@ -955,9 +972,22 @@ public sealed partial class MainWindow : Window
         SetTip(CuePlayBtn, playing ? Loc.T("Pause the preview", "Vorschau anhalten") : Loc.T("Play the preview", "Vorschau abspielen"));
     }
 
+    /// <summary>Gesamtlänge der Datei, dazu Start und Ende, soweit sie gesetzt sind.</summary>
+    private void UpdateCueTimes()
+    {
+        var it = _view?.Engine?.CueItem;
+        CueTotalText.Text = "/ " + (it?.DurationText ?? "--:--:--:--");
+        CueStartInfo.Visibility = it is { IsImage: false, HasOwnStart: true } ? Visibility.Visible : Visibility.Hidden;
+        CueEndInfo.Visibility = it is { IsImage: false, HasOwnEnd: true } ? Visibility.Visible : Visibility.Hidden;
+        if (it == null) return;
+        CueStartText.Text = it.StartText;
+        CueEndText.Text = it.EndText;
+    }
+
     /// <summary>Heller Abschnitt der Zeitleiste zwischen Start und Ende.</summary>
     private void UpdateCueRange()
     {
+        UpdateCueTimes();
         const double thumb = SeekSlider.ThumbSize;
         var it = _view?.Engine?.CueItem;
         double width = CueSlider.ActualWidth - thumb;
@@ -992,6 +1022,13 @@ public sealed partial class MainWindow : Window
         if (_cueUpdating || _engine == null) return;
         _engine.CueSeek(e.NewValue);
     }
+
+    /// <summary>
+    /// Nach der Maus darf der Tastaturfokus nicht in der Preview bleiben: Leertaste, Eingabe und Pfeiltasten (Presenter)
+    /// würden sonst die Preview bedienen statt der Ausgabe. Wer mit Tab hineingeht, behält ihn.
+    /// </summary>
+    private void CueCell_MouseUp(object sender, MouseButtonEventArgs e) =>
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => { if (CueCell.IsKeyboardFocusWithin) MediaList.Focus(); });
 
     private void CuePlay_Click(object sender, RoutedEventArgs e) => _engine?.CueTogglePlay();
     private void CueStepBack_Click(object sender, RoutedEventArgs e) => _engine?.CueStep(false);

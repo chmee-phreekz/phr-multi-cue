@@ -97,6 +97,16 @@ function Find([string]$name, [string]$type = '', $root = $script:win) {
         if (-not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 0) { return $e }
     }
 }
+function ById([string]$id) {
+    return $script:win.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty), $id))
+}
+# Text of an open tooltip; it is a window of its own
+function FindLike([string]$pattern) {
+    $cond = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $script:p.Id
+    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $cond)) {
+        foreach ($e in @($w) + @($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))) { if ($e.Current.Name -like $pattern) { return $e } }
+    }
+}
 function MoveTo([double]$x, [double]$y) { [W]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 40 }
 function Down { [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }
 function Up { [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 150 }
@@ -109,7 +119,9 @@ function Click([string]$name, [string]$type = 'Button') {
 }
 function Row([int]$number) {
     $cond = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::ListItem)
-    return $script:win.FindAll('Descendants', $cond)[$number - 1].Current.BoundingRectangle
+    # Right after a change to the list, its rows can be missing for a moment
+    Until { $script:rows = $script:win.FindAll('Descendants', $cond); $script:rows.Count -ge $number } | Out-Null
+    return $script:rows[$number - 1].Current.BoundingRectangle
 }
 function ClickRow([int]$number) { $r = Row $number; ClickAt ($r.X + 180) ($r.Y + $r.Height / 2) }
 function Keys([string]$keys) { [Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 250 }
@@ -137,7 +149,9 @@ function Item([string]$name, [string]$mode, [string]$end, [double]$start = 0, [d
 }
 $fields = (Item 'a.mp4' 'Once' 'Stop').Keys | Sort-Object
 $list1 = @((Item 'a.mp4' 'Loop' 'Stop'), (Item 'b.mp4' 'Once' 'Next' 2 5), (Item 'still.png' 'Once' 'Pause'), (Item 'c.mp4' 'Once' 'Stop'), (Item 'gone.mp4' 'Once' 'Stop'))
-$list2 = @((Item 'c.mp4' 'Loop' 'Stop'), (Item 'a.mp4' 'Once' 'Stop'))
+$long = "2026-12-30_Conference_Opening-Trailer_Main-Stage_$('very-long-' * 9)name_1080p50_v12_final.mp4"
+Copy-Item "$media\b.mp4" "$media\$long"
+$list2 = @((Item 'c.mp4' 'Loop' 'Stop'), (Item 'a.mp4' 'Once' 'Stop'), (Item $long 'Once' 'Stop'))
 $utf8 = New-Object Text.UTF8Encoding $false
 [IO.File]::WriteAllText("$old\playlist.json", (ConvertTo-Json $list1), $utf8)
 [IO.File]::WriteAllText("$old\playlist2.json", (ConvertTo-Json $list2), $utf8)
@@ -148,7 +162,7 @@ try {
     # ---------------------------------------------------------------- Start, lists, API
     Check 'app starts and answers on port 9300' (Start-App)
     Start-Sleep 2
-    Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;2|c.mp4;*') (Api 'LIST')
+    Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
     Start-Sleep 1
@@ -162,6 +176,13 @@ try {
     $t1 = (State)[3]; Start-Sleep 2; $t2 = (State)[3]
     Check 'time advances' ($t1 -match '^\d\d:\d\d:\d\d:\d\d$' -and $t2 -gt $t1) "$t1 $t2"
     Shot '02-playing'
+    # Every digit takes the same space, otherwise the times would jitter while they run
+    $widths = @{}
+    foreach ($i in 1..15) {
+        foreach ($id in 'ElapsedText', 'RemText') { $r = (ById $id).Current; $widths["$id $($r.BoundingRectangle.X) $($r.BoundingRectangle.Width)"] = $r.Name }
+        Start-Sleep -Milliseconds 130
+    }
+    Check 'running times keep their place and width' ($widths.Count -eq 2) ($widths.Keys -join ', ')
     Check 'output 2 is independent' ((State 2)[0] -eq 'NONE')
     Check 'PAUSE ON' ((Api 'PAUSE ON') -eq 'OK PAUSE' -and (State)[0] -eq 'PAUSED')
     Check 'PLAY resumes' ((Api 'PLAY') -eq 'OK PLAY' -and (State)[0] -eq 'PLAYING')
@@ -193,12 +214,42 @@ try {
     Check 'presenter key Page Up goes back' (Until { (State)[1] -eq '1' }) (Api 'POLL')
     Keys '{RIGHT}'
     Check 'right arrow goes on' (Until { (State)[1] -eq '2' }) (Api 'POLL')
+
+    Api 'PLAY 4' | Out-Null; Until { $s = State; $s[1] -eq '4' -and $s[3] -gt '00:00:00:20' } | Out-Null
+    Click 'T-10'
+    Check 'T-10 jumps to 10 seconds before the end' (Until { $s = State; $s[0] -eq 'PLAYING' -and $s[5] -ge '00:00:08:00' -and $s[5] -le '00:00:10:00' } 2) (Api 'POLL')
+    Api 'PAUSE ON' | Out-Null; Click 'T-10'; Start-Sleep -Milliseconds 500
+    Check 'T-10 while paused' ((State)[0] -eq 'PAUSED' -and (State)[5] -eq '00:00:10:00') (Api 'POLL')
+    Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
+    Click 'T-10'
+    # Without a graphics card the video runs several times slower than real time here
+    Check 'T-10 in a loop, which then goes on' ((Until { (State)[5] -ge '00:00:08:00' -and (State)[5] -le '00:00:10:00' } 2) -and (Until { (State)[5] -ge '00:00:15:00' } 80)) (Api 'POLL')
+
+    # Next out of a running loop, with another item in the preview: the switch must not wait and must leave the preview alone.
+    # The limit allows for the slow test machine, where playback and the API replies lag behind.
+    ClickRow 1; Start-Sleep 1; Click 'Play'; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 5
+    $w = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait('{RIGHT}')
+    $switched = Until { (State)[1] -eq '2' }; $ms = $w.ElapsedMilliseconds
+    Write-Host "      next out of a loop: $ms ms"
+    Check 'next out of a loop does not wait' ($switched -and $ms -lt 3000) "$ms ms"
+    Check 'the preview keeps the selected item' ((ById 'CueName').Current.Name -eq 'a.mp4') (ById 'CueName').Current.Name
+
+    # After using the preview, keys must still act on the output and not on the preview
+    Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null
+    Click 'Play the preview'; Start-Sleep -Milliseconds 700; Click 'Pause the preview'; Start-Sleep -Milliseconds 300
+    Keys ' '; Start-Sleep -Milliseconds 500
+    Check 'space does not start the preview after a click on its button' ($null -eq (Find 'Pause the preview' 'Button'))
+    Click 'Position in the preview' 'Slider'
+    Keys '{RIGHT}'
+    Check 'right arrow goes on after using the preview slider' (Until { (State)[1] -eq '2' } 20) (Api 'POLL')
     Api 'STOP' | Out-Null
 
     ClickRow 2
     Click 'Start time hh:mm:ss:ff' 'Edit'
     Keys '00:00:01:00{ENTER}'
     Check 'typing a start time' (Until { (Saved)[1].StartSec -eq 1 }) (Saved)[1].StartSec
+    Check 'the preview shows start, end and full length' ((ById 'CueStartText').Current.Name -eq '00:00:01:00' -and (ById 'CueEndText').Current.Name -eq '00:00:05:00' -and (ById 'CueTotalText').Current.Name -eq '/ 00:00:20:00') "$((ById 'CueStartText').Current.Name) $((ById 'CueEndText').Current.Name) $((ById 'CueTotalText').Current.Name)"
+    Shot '04-times'
     Click 'Start time hh:mm:ss:ff' 'Edit'
     Keys '^aabc{ENTER}'
     $box = Find 'Start time hh:mm:ss:ff' 'Edit'
@@ -247,8 +298,14 @@ try {
     Keys '^z^z'
     Check 'Ctrl+Z twice brings both back' (Until { (Names) -eq 'b.mp4,a.mp4,still.png,c.mp4,gone.mp4' }) (Names)
 
+    $width = (Row 1).Width
     Click 'Output 2'; Start-Sleep -Milliseconds 700
     Shot '07-output-2'
+    $r = Row 3
+    Check 'a long file name does not widen the list' ($r.Width -eq $width -and $r.Right -lt $win.Current.BoundingRectangle.Right) "$($r.Width) instead of $width"
+    MoveTo ($r.X + 180) ($r.Y + 22); Start-Sleep -Milliseconds 1500
+    Check 'the tooltip shows the whole name and the file details' ($null -ne (FindLike "$long*1920*MB*"))
+    Shot '07b-tooltip'
     Check 'monitors of output 2 have the right size' (Monitors)
     Click 'Output 1'
 

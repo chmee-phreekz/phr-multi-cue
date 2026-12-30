@@ -6,7 +6,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.7
+**Version:** 0.9.8
 
 > **Status:** early development. Every change is built and tested automatically on a Windows server, but not on real output displays. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -84,13 +84,18 @@ Click a row to select it. Only the selected row shows fields for editing; all ot
 | Column | Meaning |
 |---|---|
 | No. | Number for the API, for example `PLAY 3`. Point at a row and click here to play the item. On the output, the row is tinted in the colour of the output |
+| Name | File name, shortened if it is too long; point at it for the whole name, the folder, format, codecs, length, size and date of the file |
 | Length | Time between start and end |
 | Format | Resolution and frame rate, or `Audio`; point at it for the codecs |
 | At end | `Loop`, `Stop` (black), `Pause` (hold the last frame) or `Next` (play the next item, see [Playlists](#playlists)) |
 | Start / End | Start and end time as `hh:mm:ss:ff`; `—` means the beginning or end of the file |
 | Level | Mute button and level in dB; use the slider, type a value or use the mouse wheel (0.5 dB steps) |
 
-Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. For videos and audio, you can also set start and end from the current preview position with **Set start** and **Set end**. The bright part of the preview timeline is the part that will play.
+Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. For videos and audio, you can also set start and end from the current preview position with **Set start** and **Set end**. The bright part of the preview timeline is the part that will play. The preview also shows the full length of the file next to the position, and the start and end time on either side of the buttons once they are set.
+
+**Next, previous and Companion** change the output only. The selected item and the preview stay as they are.
+
+**T-10** next to the pause button of the output jumps to 10 seconds before the end time of the running item, or to its start if it is shorter. A paused item stays paused; an item holding its last frame plays again.
 
 The thumbnails come from Windows. Files for which Windows has no thumbnail show an icon instead.
 
@@ -107,7 +112,7 @@ Set **At end** to `Next`, and the next item in the list starts automatically whe
 - **Stills** advance after their display duration.
 - **Missing files** are not skipped: the "File removed" image is shown for 5 seconds, then the list continues (see [Deleted and changed files](#deleted-and-changed-files)).
 - **Skipped items:** files that are being replaced are skipped. The automatic change also skips files that cannot be loaded. If nothing can be played, the output goes black.
-- **Selection:** the automatic change leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The tinted row in the list is the item on the output.
+- **Selection:** every change to another item leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The tinted row in the list is the item on the output.
 - **Transition:** the next item is loaded about 5 seconds before the end. The change is a hard cut; the last frame may stay on screen for a moment.
 - **Older versions:** version 0.8.18 and earlier cannot read lists that contain `Next` and start with an empty list instead. Back up the [data files](#data-files) before going back.
 
@@ -154,7 +159,7 @@ The image is part of the executable. To use your own, put a PNG as `Assets\File-
 | Delete | Remove the selected item |
 | Ctrl+Z | Undo the last removal |
 
-The control window must have focus. Arrow keys keep their normal function while you are editing a field.
+The control window must have focus. Arrow keys keep their normal function while you are editing a field. Sliders react to the up and down arrows only. After you use the preview with the mouse, the keys act on the output again.
 
 ### Language
 
@@ -233,7 +238,7 @@ Send one text command per line. Commands are not case-sensitive. Each reply is o
 
 | Command | Action |
 |---|---|
-| `PLAY` | Resume if paused, otherwise play the selected (or first) item |
+| `PLAY` | Resume if paused, otherwise play the selected (or first) item. After `NEXT`, `PREV` or `PLAY <n>`, this is the item they started, until you select another one |
 | `PLAY <n>` | Play item *n*, counting from 1 |
 | `PLAY NEXT`, `NEXT` | Play the next item; after the last item, the first |
 | `PLAY PREV`, `PREV` | Play the previous item; at the first item, nothing changes |
@@ -371,7 +376,7 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.7.
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, next out of a running loop, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.8.
 
 That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
 

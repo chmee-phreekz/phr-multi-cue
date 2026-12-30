@@ -41,6 +41,10 @@ public sealed class UiText : INotifyPropertyChanged
     public string Play => Loc.T("Play", "Abspielen");
     public string StopTip => Loc.T("Stop, the output turns black", "Stop, die Ausgabe wird schwarz");
     public string PreviousTip => Loc.T("Previous (presenter: Page Up / left arrow)", "Zurück (Presenter: Bild auf / Pfeil links)");
+    public string SetStartShort => "Start";
+    public string SetEndShort => Loc.T("End", "Ende");
+    public string CueTotalTip => Loc.T("Position in the file and its full length", "Position in der Datei und ihre Gesamtlänge");
+    public string JumpTip => Loc.T("Jump to 10 seconds before the end", "10 Sekunden vor das Ende springen");
     public string NextTip => Loc.T("Next (presenter: Page Down / right arrow)", "Weiter (Presenter: Bild ab / Pfeil rechts)");
     public string ElapsedTip => Loc.T("Elapsed and total time", "Laufzeit und Gesamtzeit");
     public string RemainingTip => Loc.T("Remaining time", "Restzeit");

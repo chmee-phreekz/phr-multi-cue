@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using PhrMultiCue.Helpers;
@@ -40,7 +42,12 @@ public sealed partial class MediaItem : INotifyPropertyChanged
     /// <summary>Ende des letzten Videoframes, oft etwas vor <see cref="Duration"/>; null = nicht ermittelt oder kein Video.</summary>
     public double? VideoEnd { get; set; }
     /// <summary>Fassung der Datei beim Einlesen; null in Listen älterer Versionen.</summary>
-    public FileStamp? Stamp { get; set; }
+    public FileStamp? Stamp
+    {
+        get => _stamp;
+        set { _stamp = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(InfoText))); }
+    }
+    private FileStamp? _stamp;
 
     /// <summary>Übernimmt die Daten einer ersetzten Datei; die Cue-Einstellungen bleiben, soweit sie noch passen.</summary>
     public void ApplyProbe(MediaItem fresh)
@@ -146,6 +153,28 @@ public sealed partial class MediaItem : INotifyPropertyChanged
             return HasVideo ? $"{v} / {a}" : a;
         }
     }
+
+    /// <summary>Hinweis am Namen: voller Dateiname, Ordner und Angaben zur Datei. Ohne Dateizugriff.</summary>
+    [JsonIgnore] public string InfoText
+    {
+        get
+        {
+            var file = new List<string>();
+            if (!IsMissing)
+            {
+                file.Add((IsImage ? Loc.T("Shown for ", "Anzeigedauer ") : Loc.T("Length ", "Dauer ")) + DurationText);
+                if (Stamp is { } s)
+                {
+                    var culture = Loc.German ? German : CultureInfo.InvariantCulture;
+                    file.Add(s.Size >= 1e9 ? string.Format(culture, "{0:0.0} GB", s.Size / 1e9) : string.Format(culture, "{0:0.0} MB", s.Size / 1e6));
+                    file.Add(s.ModifiedUtc.ToLocalTime().ToString(Loc.German ? "dd.MM.yyyy HH:mm" : "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+                }
+            }
+            string format = IsMissing ? FormatText : HasVideo && !IsImage ? FormatText + " · " + CodecText : IsImage ? CodecText + " · " + FormatText : "Audio · " + CodecText;
+            return string.Join("\n", new[] { Name, System.IO.Path.GetDirectoryName(Path) ?? "", format, string.Join(" · ", file) }.Where(line => line != ""));
+        }
+    }
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     [JsonIgnore] public string FormatText =>
         IsMissing ? Loc.T("File missing", "Datei fehlt")

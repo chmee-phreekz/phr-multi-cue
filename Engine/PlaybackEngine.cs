@@ -44,6 +44,7 @@ internal sealed class PlaybackEngine : IDisposable
     private double _imgBase;
     private bool _swapPending;                   // Standby hält das laufende Medium mit geänderten Loop-Einstellungen bereit
     private MediaItem? _afterSwap;               // vorgeladenes Medium, das dafür aus dem Standby weichen musste
+    private MediaItem? _afterTake;               // wird vorgeladen, sobald der laufende Start das Standby-Deck frei macht
     private readonly HashSet<string> _loopDataRequested = new(StringComparer.OrdinalIgnoreCase);
     private bool _reloadOnResume;                // Datei wurde ersetzt, während der Loop pausiert war
     private MediaItem? _next;                    // "Am Ende: Next": Medium, das auf das laufende folgt
@@ -115,13 +116,21 @@ internal sealed class PlaybackEngine : IDisposable
         var handleB = _form.DeckB;
 
         _decks = new[] { MakeDeck(0, handleA), MakeDeck(1, handleB) };
+        _useVolumeGain = _decks[0].Player.SetProperty("volume-gain", "0");   // fehlt in älteren mpv-Versionen
         _live = _decks[0];
         _out = _live.Player;
         _form.ShowDeck(0);
 
         _prev = CreatePlayer(programMonitorHandle, withAudio: false);
         _cue = CreatePlayer(cueHandle, withAudio: false);
-        _prev.FileLoaded += () => { if (Current != null && _prev != null && _live != null) ApplyLoop(_prev, Current, _live); };
+        _prev.Deferred = _cue.Deferred = true;
+        _prev.FileLoaded += () =>
+        {
+            if (Current == null || _prev == null || _live == null) return;
+            ApplyLoop(_prev, Current, _live);
+            // Stand der Monitor am Ende des vorigen Mediums, hält mpv ihn vor dem Laden manchmal noch einmal an
+            _prev.SetProperty("pause", State == PlayState.Playing ? "no" : "yes");
+        };
 
         // Input: vor allem Nachrangigen, aber nach dem Zeichnen. Sonst friert die Anzeige ein, wenn mpv auf einem
         // ausgelasteten PC so langsam antwortet, dass ein Durchlauf länger dauert als der Takt.
@@ -216,7 +225,11 @@ internal sealed class PlaybackEngine : IDisposable
         var d = new Deck { Index = index, Player = CreatePlayer(handle, withAudio: true) };
         d.Player.FileLoaded += () => OnDeckLoaded(d);
         d.Player.FileEnded += (reason, error) => OnDeckFileEnded(d, reason, error);
-        d.Player.PlaybackRestarted += () => d.FrameReady = d.Loaded;
+        d.Player.PlaybackRestarted += () =>
+        {
+            d.FrameReady = d.Loaded;
+            if (d.FrameReady && ReferenceEquals(_pendingTake, d)) CompleteTake(d);
+        };
         return d;
     }
 
@@ -225,7 +238,6 @@ internal sealed class PlaybackEngine : IDisposable
         d.Loaded = true;
         d.LoadedAt = DateTime.UtcNow;
         if (d.Item != null) ApplyLoop(d.Player, d.Item, d); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
-        if (ReferenceEquals(_pendingTake, d)) CompleteTake(d);
     }
 
     private void OnDeckFileEnded(Deck d, int reason, int error)
@@ -275,7 +287,8 @@ internal sealed class PlaybackEngine : IDisposable
     public void Preroll(MediaItem? it)
     {
         var sb = Standby;
-        if (sb == null || _pendingTake != null || _together != null) return;
+        if (sb == null || _together != null) return;
+        if (_pendingTake != null) { _afterTake = ReferenceEquals(it, _pendingTake.Item) ? null : it; return; }
         if (_swapPending) { _afterSwap = it; return; }   // Standby ist belegt, wird nach dem Wechsel nachgeholt
 
         if (it == null || ReferenceEquals(it, Current) || it.IsBusy)
@@ -298,6 +311,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void LoadDeck(Deck d, MediaItem it, bool paused, bool seamless = true)
     {
         d.Player.DrainEvents();
+        if (d.Loop != null && d.Item != null) d.Player.Command("stop");   // Decoder nicht im laufenden Loop umstellen
         d.Item = it;
         d.Key = KeyOf(it);
         d.Loaded = false;
@@ -305,7 +319,10 @@ internal sealed class PlaybackEngine : IDisposable
         d.LastPass = null;
         d.Removed = !File.Exists(it.Path);
         d.Loop = seamless && !d.Removed ? CreateLoop(it) : null;
-        Configure(d.Player, it, d, withAudio: true, paused);
+        // Hat das Deck eben noch gespielt, räumt mpv dort erst auf; die Oberfläche wartet nicht darauf
+        d.Player.Deferred = true;
+        try { Configure(d.Player, it, d, withAudio: true, paused); }
+        finally { d.Player.Deferred = false; }
     }
 
     private SeamlessLoop? CreateLoop(MediaItem it)
@@ -377,6 +394,8 @@ internal sealed class PlaybackEngine : IDisposable
         if (_prev != null)
         {
             _prev.DrainEvents();
+            // Ein laufender Loop dekodiert auf Vorrat; seinen Decoder umzustellen hielte die Oberfläche spürbar an
+            if (old?.Loop != null || d.Loop != null) _prev.Command("stop");
             Configure(_prev, item, d, withAudio: false, paused: false);
         }
 
@@ -389,10 +408,11 @@ internal sealed class PlaybackEngine : IDisposable
         SetState(PlayState.Playing);
 
         bool swapped = _swapPending;
-        var next = _afterSwap;
+        var next = _afterTake ?? (swapped ? _afterSwap : null);
         _swapPending = false;
         _afterSwap = null;
-        if (swapped && next != null) Preroll(next);
+        _afterTake = null;
+        if (next != null) Preroll(next);
     }
 
     // ------------------------------------------------------------------ Steuerung
@@ -403,6 +423,7 @@ internal sealed class PlaybackEngine : IDisposable
         var sb = Standby;
         if (sb == null || _prev == null) return false;
         CancelTogether();
+        _afterTake = null;
         if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
         sb.Player.DrainEvents();
@@ -410,7 +431,7 @@ internal sealed class PlaybackEngine : IDisposable
             LoadDeck(sb, item, paused: true);
 
         _pendingTake = sb;
-        if (sb.Loaded) CompleteTake(sb);
+        if (sb.FrameReady) CompleteTake(sb);   // sonst, sobald das erste Bild steht; bis dahin läuft das alte Medium weiter
         return true;
     }
 
@@ -509,6 +530,7 @@ internal sealed class PlaybackEngine : IDisposable
         CancelTogether();
         _together = token;
         _pendingTake = null;
+        _afterTake = null;
         _swapPending = false;
         _afterSwap = null;
         if (Holds(sb, item))
@@ -558,7 +580,7 @@ internal sealed class PlaybackEngine : IDisposable
             p.SetProperty("mute", it.Muted ? "yes" : "no");
         }
 
-        p.Command("loadfile", deck.Removed ? RemovedImage : seamless?.Url ?? it.Path, "replace");
+        p.Load(deck.Removed ? RemovedImage : seamless?.Url ?? it.Path);
     }
 
     /// <summary>
@@ -712,6 +734,34 @@ internal sealed class PlaybackEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Springt im laufenden Medium auf diese Restzeit, bei kürzeren Medien an den Anfang. Ein pausiertes bleibt pausiert,
+    /// ein am letzten Bild stehendes läuft wieder los.
+    /// </summary>
+    public void JumpToRemaining(double seconds)
+    {
+        if (Current is not { } it || _live is not { Loaded: true } live || _reloadOnResume) return;
+        double target = Math.Max(CurrentStart, CurrentEnd - seconds);
+        bool wasHeld = State == PlayState.Held;
+
+        if (it.IsImage || ShowsRemoved)
+        {
+            _imgBase = target;
+            if (State == PlayState.Paused) _imgSw.Reset(); else _imgSw.Restart();
+        }
+        else
+        {
+            // Im nahtlosen Loop liegt das Ziel im gerade laufenden Durchlauf der Zeitleiste
+            double at = target;
+            if (live.Loop is { } l) at = (live.LastPass ?? l.PassAt(_out?.GetDouble("time-pos") ?? 0)) * l.Length + target - l.Start;
+            foreach (var p in new[] { _out, _prev }) p?.Command("seek", MpvPlayer.Num(at), "absolute+exact");
+            if (wasHeld) SetBoth("pause", "no");
+            _lastEnd = DateTime.UtcNow;   // bis der Sprung ausgeführt ist, meldet mpv noch das alte Ende
+        }
+        PositionSec = target;
+        if (wasHeld) SetState(PlayState.Playing);
+    }
+
     /// <summary>Erneut von vorn. Wird die Datei gerade ersetzt, bleibt das stehende Bild; fehlt sie, erscheint das Ersatzbild.</summary>
     private void Restart(MediaItem it)
     {
@@ -729,6 +779,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void StopCurrent()
     {
         _pendingTake = null;
+        _afterTake = null;
         _reloadOnResume = false;
         ForgetNext();
         CancelSwap();
@@ -776,6 +827,7 @@ internal sealed class PlaybackEngine : IDisposable
             ClearDeck(sb);
         }
         if (ReferenceEquals(_afterSwap, it)) _afterSwap = null;
+        if (ReferenceEquals(_afterTake, it)) _afterTake = null;
         if (_swapPending && ReferenceEquals(Current, it)) CancelSwap();
         if (ReferenceEquals(CueItem, it)) LoadCue(null);
     }
@@ -849,7 +901,7 @@ internal sealed class PlaybackEngine : IDisposable
             {
                 c.SetProperty("start", "0");
                 c.SetProperty("end", "none");
-                c.Command("loadfile", RemovedImage, "replace");
+                c.Load(RemovedImage);
             }
             else c.Command("stop");
             return;
@@ -863,7 +915,7 @@ internal sealed class PlaybackEngine : IDisposable
         c.SetProperty("loop-file", "no");
         c.SetProperty("end", "none");
         c.SetProperty("start", it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
-        c.Command("loadfile", it.Path, "replace");
+        c.Load(it.Path);
     }
 
     public void CueTogglePlay()
@@ -904,6 +956,8 @@ internal sealed class PlaybackEngine : IDisposable
 
         foreach (var d in _decks) d.Player.DrainEvents();   // kann CompleteTake auslösen
         _prev.DrainEvents();
+        // Notnagel, falls mpv das erste Bild nicht meldet
+        if (_pendingTake is { Loaded: true } late && (DateTime.UtcNow - late.LoadedAt).TotalSeconds > 2) CompleteTake(late);
 
         var o = _out; var p = _prev; var live = _live;
         if (o == null || live == null) return;
@@ -912,7 +966,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (c != null)
         {
             c.DrainEvents();
-            if (CueItem != null)
+            if (CueItem != null && !c.Loading)
             {
                 double? cp = c.GetDouble("time-pos");
                 if (cp.HasValue) CuePositionSec = cp.Value;
@@ -981,7 +1035,7 @@ internal sealed class PlaybackEngine : IDisposable
             Failed?.Invoke(Loc.T("No playable item follows.", "Kein abspielbares Medium folgt."));
             return;
         }
-        if (ReferenceEquals(Current, next) && NextOf?.Invoke(next) is { } afterNext) Preroll(afterNext);
+        if (NextOf?.Invoke(next) is { } afterNext) Preroll(afterNext);
     }
 
     /// <summary>null, wenn nichts abspielbar ist oder schon alle Kandidaten gescheitert sind.</summary>
@@ -1002,6 +1056,8 @@ internal sealed class PlaybackEngine : IDisposable
     {
         var it = Current;
         if (it == null) return;
+        // Ein Start ist schon unterwegs: Das letzte Bild bleibt, bis er ablöst. Sonst nähme "Stop" oder "Loop" ihn zurück.
+        if (_pendingTake != null) return;
 
         // Zu früh zu Ende und die Datei nicht mehr erreichbar (z. B. Laufwerk abgezogen)
         if (!it.IsImage && !ShowsRemoved && !it.IsBusy && it.Mode == LoopMode.Once && PositionSec < it.EndEff - 1
@@ -1062,7 +1118,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void SyncPreview(double? outPos)
     {
         var p = _prev;
-        if (p == null || !outPos.HasValue) return;
+        if (p == null || p.Loading || !outPos.HasValue) return;
         if ((DateTime.UtcNow - _lastSync).TotalMilliseconds < 100) return;
         _lastSync = DateTime.UtcNow;
 
