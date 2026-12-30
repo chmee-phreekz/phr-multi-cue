@@ -844,7 +844,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"diag.txt"), DateTime.UtcNow.ToString("HH:mm:ss.fff ")+"key "+key+"\n");
         int delta = 0;
         switch (key)
         {

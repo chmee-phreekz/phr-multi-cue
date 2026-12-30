@@ -67,7 +67,6 @@ internal sealed class PlaybackEngine : IDisposable
         public int? LastPass;                      // Loop wurde auf "einmal" gestellt: nach diesem Durchlauf ist Schluss
     }
 
-    private void Dg(string s) { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"diag.txt"), DateTime.UtcNow.ToString("HH:mm:ss.fff ")+$"[{_number}] "+s+"\n"); }
     private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
 
     /// <summary>Ersatzbild "File removed".</summary>
@@ -117,6 +116,7 @@ internal sealed class PlaybackEngine : IDisposable
         var handleB = _form.DeckB;
 
         _decks = new[] { MakeDeck(0, handleA), MakeDeck(1, handleB) };
+        _useVolumeGain = _decks[0].Player.SetProperty("volume-gain", "0");   // fehlt in älteren mpv-Versionen
         _live = _decks[0];
         _out = _live.Player;
         _form.ShowDeck(0);
@@ -179,8 +179,7 @@ internal sealed class PlaybackEngine : IDisposable
         p.SetOption("sid", "no");
         p.SetOption("sub-auto", "no");
         p.SetOption("audio-display", "no");
-        p.SetOption("msg-level", "all=v");
-        p.SetOption("log-file", System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mpv{_number}-{(withAudio ? "deck" : "mon")}{wid}.txt"));
+        p.SetOption("msg-level", "all=warn");
         // Fester Titel für Fenster und Tonausgang: Sonst reicht mpv beim nahtlosen Loop die ganze Zeitleiste (über 1 MB) weiter
         p.SetOption("title", "phr-multi-cue");
 
@@ -236,7 +235,6 @@ internal sealed class PlaybackEngine : IDisposable
 
     private void OnDeckLoaded(Deck d)
     {
-        Dg($"loaded {d.Index} {d.Item?.Name}");
         d.Loaded = true;
         d.LoadedAt = DateTime.UtcNow;
         if (d.Item != null) ApplyLoop(d.Player, d.Item, d); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
@@ -321,9 +319,10 @@ internal sealed class PlaybackEngine : IDisposable
         d.LastPass = null;
         d.Removed = !File.Exists(it.Path);
         d.Loop = seamless && !d.Removed ? CreateLoop(it) : null;
-        Dg($"load {d.Index} {it.Name} loop={d.Loop != null}");
-        Configure(d.Player, it, d, withAudio: true, paused);
-        Dg("load sent");
+        // Hat das Deck eben noch gespielt, räumt mpv dort erst auf; die Oberfläche wartet nicht darauf
+        d.Player.Deferred = true;
+        try { Configure(d.Player, it, d, withAudio: true, paused); }
+        finally { d.Player.Deferred = false; }
     }
 
     private SeamlessLoop? CreateLoop(MediaItem it)
@@ -363,7 +362,6 @@ internal sealed class PlaybackEngine : IDisposable
         var item = d.Item;
         if (item == null) return;
 
-        Dg($"take {d.Index} {item.Name}");
         var old = _live;
         var pl = d.Player;
 
@@ -377,7 +375,7 @@ internal sealed class PlaybackEngine : IDisposable
             }
             ApplyLoop(pl, item, d);
             pl.SetProperty("pause", "no");
-            Dg("unpaused"); _form?.ShowDeck(d.Index); Dg("shown");
+            _form?.ShowDeck(d.Index);
         }
         d.LoadedAt = DateTime.UtcNow;
 
@@ -401,10 +399,9 @@ internal sealed class PlaybackEngine : IDisposable
             Configure(_prev, item, d, withAudio: false, paused: false);
         }
 
-        Dg("monitor sent");
         if (old != null && !ReferenceEquals(old, d))
         {
-            old.Player.Command("stop"); Dg("stopped"); // altes Deck wird schwarz und ist wieder Standby
+            old.Player.Command("stop"); // altes Deck wird schwarz und ist wieder Standby
             old.Item = null; old.Key = null; old.Loaded = false;
         }
 
@@ -424,7 +421,6 @@ internal sealed class PlaybackEngine : IDisposable
     public bool Play(MediaItem item)
     {
         var sb = Standby;
-        Dg($"play {item.Name} standby={sb?.Item?.Name} loaded={sb?.Loaded} swap={_swapPending}");
         if (sb == null || _prev == null) return false;
         CancelTogether();
         _afterTake = null;
@@ -957,12 +953,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void OnTick()
     {
         if (_prev == null || _live == null) return;
-        var dg = Stopwatch.StartNew(); try { TickBody(); } finally { if (dg.ElapsedMilliseconds > 150) Dg($"tick {dg.ElapsedMilliseconds} ms"); }
-    }
 
-    private void TickBody()
-    {
-        if (_prev == null || _live == null) return;
         foreach (var d in _decks) d.Player.DrainEvents();   // kann CompleteTake auslösen
         _prev.DrainEvents();
         // Notnagel, falls mpv das erste Bild nicht meldet

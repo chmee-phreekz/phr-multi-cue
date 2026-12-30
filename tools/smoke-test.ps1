@@ -161,23 +161,6 @@ try {
     Check 'app starts and answers on port 9300' (Start-App)
     Start-Sleep 2
     Check 'settings and lists taken over from av-multi-cue' ((Api 'LIST') -like 'OK LIST 1;5|a.mp4;*||2;3|c.mp4;*') (Api 'LIST')
-    [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 1; ClickRow 1
-    foreach ($n in 1, 2) {
-        ClickRow $n; Start-Sleep 3; Click 'Play'; Start-Sleep 6
-        $w = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Until { (State)[1] -eq "$($n + 1)" } 25 | Out-Null; Write-Host "DIAG preloaded from ${n}: $($w.ElapsedMilliseconds) ms"
-        Start-Sleep 3
-    }
-    foreach ($round in 1..2) {
-        Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep $(if ($round -le 2) { 0 } else { 6 })
-        $w = [Diagnostics.Stopwatch]::StartNew(); Keys '{RIGHT}'; Until { (State)[1] -eq '2' } 25 | Out-Null; Write-Host "DIAG right: $($w.ElapsedMilliseconds) ms"
-        Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 1
-        Api 'PLAY 4' | Out-Null; Until { (State)[1] -eq '4' } | Out-Null; Start-Sleep 1
-        $w = [Diagnostics.Stopwatch]::StartNew(); Keys '{LEFT}'; Until { (State)[1] -eq '3' } 25 | Out-Null; Write-Host "DIAG left: $($w.ElapsedMilliseconds) ms"
-    }
-    Start-Sleep 1
-    Get-Content "$env:TEMP\diag.txt" | ForEach-Object { "DG $_" }
-    Get-ChildItem "$env:TEMP\mpv1-deck*.txt" | ForEach-Object { "ML ===== $($_.Name)"; Get-Content $_ -Encoding UTF8 -TotalCount 10 | ForEach-Object { "ML " + $_.Substring(0, [Math]::Min(170, $_.Length)) } }
-    exit 1
     Check 'active outputs' ((Api 'OUTPUTS') -eq 'OK OUTPUTS 1,2') (Api 'OUTPUTS')
     [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
     Start-Sleep 1
@@ -239,12 +222,20 @@ try {
     Click 'T-10'
     Check 'T-10 in a loop, which then goes on' ((Until { (State)[5] -ge '00:00:08:00' -and (State)[5] -le '00:00:10:00' } 2) -and (Until { (State)[5] -ge '00:00:15:00' } 14)) (Api 'POLL')
 
+    # Next out of a running loop, with another item in the preview: the switch must be immediate and leave the preview alone
+    ClickRow 1; Start-Sleep 1; Click 'Play'; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 5
+    $w = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait('{RIGHT}')
+    $switched = Until { (State)[1] -eq '2' }; $ms = $w.ElapsedMilliseconds
+    Write-Host "      next out of a loop: $ms ms"
+    Check 'next out of a loop is immediate' ($switched -and $ms -lt 1000) "$ms ms"
+    Check 'the preview keeps the selected item' ((ById 'CueName').Current.Name -eq 'a.mp4') (ById 'CueName').Current.Name
+
     # After using the preview, keys must still act on the output and not on the preview
     Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null
     Click 'Play the preview'; Start-Sleep -Milliseconds 700; Click 'Pause the preview'; Start-Sleep -Milliseconds 300
     Keys ' '; Start-Sleep -Milliseconds 500
     Check 'space does not start the preview after a click on its button' ($null -eq (Find 'Pause the preview' 'Button'))
-    Click 'Preview position' 'Slider'
+    Click 'Position in the preview' 'Slider'
     Keys '{RIGHT}'
     Check 'right arrow goes on after using the preview slider' (Until { (State)[1] -eq '2' }) (Api 'POLL')
     Api 'STOP' | Out-Null
