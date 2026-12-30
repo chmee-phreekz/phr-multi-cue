@@ -324,7 +324,7 @@ With several outputs, the lists follow each other in the same line, separated by
 OK LIST 1;1|film.mp4;00:01:00:00;ONCE||2;0
 ```
 
-The length is the full length of the file, as in the **Länge** column, regardless of the item's start and end. The mode is `LOOP` or `ONCE`. File names can contain semicolons but never `|`, so split at `||`, then at `|`, and read the length and mode from the end of each entry. The position in the list is the number for `PLAY <n>`.
+The length is the full length of the file, as in the **Length** column, regardless of the item's start and end. The mode is `LOOP` or `ONCE`. File names can contain semicolons but never `|`, so split at `||`, then at `|`, and read the length and mode from the end of each entry. The position in the list is the number for `PLAY <n>`.
 
 ### Bitfocus Companion
 
@@ -371,7 +371,11 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-@@STATUS@@
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.7.
+
+That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
+
+The control window is drawn without the graphics card. On the test server, version 0.9.6 could stop responding for up to 30 seconds because the window waited for the graphics while the videos kept them busy. Video playback is not affected by this setting. Whether the problem also occurred on PCs with a graphics card is not known.
 
 Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
 

@@ -53,7 +53,7 @@ function Shot([string]$name) {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp)
     try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { Write-Host "Screenshot: $_" }
-    $bmp.Save((Join-Path $Out "$name.png")); $tmpj = Join-Path $env:TEMP 'x.jpg'; $bmp.Save($tmpj, [Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "SHOT $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes($tmpj)))"; $g.Dispose(); $bmp.Dispose()
+    $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 function Api([string]$command) {
     $c = New-Object Net.Sockets.TcpClient
