@@ -35,6 +35,12 @@ internal sealed class PlaybackEngine : IDisposable
     private bool _useVolumeGain = true;
     private Deck[] _decks = Array.Empty<Deck>();
     private Deck? _live;
+    private Deck? _standby;                      // startet als Nächstes
+    private DateTime _tookAt = DateTime.MinValue;
+    private DateTime _lastSpareCheck = DateTime.MinValue;
+    private readonly HashSet<string> _spareFailed = new();   // ließ sich nicht auf Vorrat laden (KeyOf)
+    private double _monitorLead = 0.15;          // so viele Sekunden braucht der Program-Monitor bis zum ersten Bild
+    private DateTime _monitorLoadAt = DateTime.MinValue;
     private Deck? _pendingTake;
     private object? _together;                   // gemeinsamer Start, der das Standby-Deck gerade vorbereitet
     private DateTime _lastEnd = DateTime.MinValue;
@@ -67,7 +73,19 @@ internal sealed class PlaybackEngine : IDisposable
         public int? LastPass;                      // Loop wurde auf "einmal" gestellt: nach diesem Durchlauf ist Schluss
     }
 
-    private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
+    private Deck? Standby => _live != null ? _standby : null;
+
+    /// <summary>
+    /// Das dritte Deck. Es hält ein weiteres Medium bereit, meist das vorige oder nach einer Auswahl das nächste,
+    /// damit auch ein Schritt zurück oder ein Weiter nach einer anderen Auswahl ohne Laden schaltet.
+    /// </summary>
+    private Deck? Spare => _live == null ? null : Array.Find(_decks, d => !ReferenceEquals(d, _live) && !ReferenceEquals(d, _standby));
+
+    /// <summary>Holt das Medium ins Standby, falls das dritte Deck es schon bereithält.</summary>
+    private void FetchSpare(MediaItem it)
+    {
+        if (Standby is { } sb && !Holds(sb, it) && Spare is { } spare && Holds(spare, it)) _standby = spare;
+    }
 
     /// <summary>Ersatzbild "File removed".</summary>
     private static string RemovedImage => BundledFiles.RemovedImage;
@@ -100,6 +118,9 @@ internal sealed class PlaybackEngine : IDisposable
     /// <summary>Liefert das nächste abspielbare Medium der Liste (nach dem letzten wieder das erste); null = keines.</summary>
     public Func<MediaItem, MediaItem?>? NextOf { get; set; }
 
+    /// <summary>Das vorige abspielbare Medium der Liste; null = keines.</summary>
+    public Func<MediaItem, MediaItem?>? PreviousOf { get; set; }
+
     public event Action? Ticked;
     public event Action? StateChanged;
     public event Action<string>? Failed;
@@ -112,12 +133,11 @@ internal sealed class PlaybackEngine : IDisposable
 
         _screen = ResolveScreen(cfg.Screen, outputNumber);
         _form = new OutputWindow(_screen, outputNumber);
-        var handleA = _form.DeckA;
-        var handleB = _form.DeckB;
 
-        _decks = new[] { MakeDeck(0, handleA), MakeDeck(1, handleB) };
+        _decks = _form.Decks.Select((handle, i) => MakeDeck(i, handle)).ToArray();
         _useVolumeGain = _decks[0].Player.SetProperty("volume-gain", "0");   // fehlt in älteren mpv-Versionen
         _live = _decks[0];
+        _standby = _decks[1];
         _out = _live.Player;
         _form.ShowDeck(0);
 
@@ -130,6 +150,14 @@ internal sealed class PlaybackEngine : IDisposable
             ApplyLoop(_prev, Current, _live);
             // Stand der Monitor am Ende des vorigen Mediums, hält mpv ihn vor dem Laden manchmal noch einmal an
             _prev.SetProperty("pause", State == PlayState.Playing ? "no" : "yes");
+        };
+        _prev.PlaybackRestarted += () =>
+        {
+            if (_monitorLoadAt == DateTime.MinValue) return;
+            double took = (DateTime.UtcNow - _monitorLoadAt).TotalSeconds;
+            _monitorLoadAt = DateTime.MinValue;
+            _monitorLead = Math.Clamp(_monitorLead + (took - _monitorLead) * 0.3, 0, 1.5);
+            if (_live is { } live) _prev?.SetProperty("start", MpvPlayer.Num(live.FirstFrame));   // gilt sonst auch für den Rücksprung im Loop
         };
 
         // Input: vor allem Nachrangigen, aber nach dem Zeichnen. Sonst friert die Anzeige ein, wenn mpv auf einem
@@ -264,6 +292,7 @@ internal sealed class PlaybackEngine : IDisposable
         }
 
         bool wasNext = !wasLive && d.Item != null && ReferenceEquals(d.Item, _next);
+        if (!wasLive && d.Key != null) _spareFailed.Add(d.Key);
         if (wasNext) _nextFailed.Add(d.Item!);   // OnTick bzw. HandleEnd nimmt das Medium danach
 
         d.Item = null; d.Key = null; d.Loaded = false;
@@ -296,9 +325,40 @@ internal sealed class PlaybackEngine : IDisposable
             ClearDeck(sb);
             return;
         }
-        if (Holds(sb, it)) return; // bereits bereit
+        FetchSpare(it);
+        if (Holds(Standby!, it)) return; // bereits bereit
 
+        // Das bisher vorgeladene Medium bleibt im dritten Deck bereit
+        if (sb.Item != null && !ReferenceEquals(sb.Item, it) && Spare is { } spare) _standby = sb = spare;
         LoadDeck(sb, it, paused: true);
+    }
+
+    /// <summary>
+    /// Füllt das dritte Deck mit dem nächsten oder vorigen Medium, je nachdem, welches noch nicht bereitliegt.
+    /// Erst eine Sekunde nach dem Umschalten, damit Ausgabe, Standby und Program-Monitor beim Laden Vorrang haben.
+    /// </summary>
+    private void FillSpare()
+    {
+        if (Current is not { } it || Standby is not { } sb || Spare is not { } spare) return;
+        if (_pendingTake != null || _together != null || _swapPending || _prev is { Loading: true }) return;
+        if (sb.Item != null && !sb.FrameReady || (DateTime.UtcNow - _tookAt).TotalSeconds < 1) return;
+        if ((DateTime.UtcNow - _lastSpareCheck).TotalMilliseconds < 500) return;   // fragt den Datenträger
+        _lastSpareCheck = DateTime.UtcNow;
+
+        foreach (var want in new[] { NextOf?.Invoke(it), PreviousOf?.Invoke(it) })
+        {
+            if (want == null || want.IsBusy || ReferenceEquals(want, it) || ReferenceEquals(want, sb.Item)) continue;
+            if (Holds(spare, want)) return;
+            if (_spareFailed.Contains(KeyOf(want))) continue;
+            LoadDeck(spare, want, paused: true);
+            return;
+        }
+    }
+
+    /// <summary>Das Medium steht nicht mehr in der Liste: nicht länger auf Vorrat halten.</summary>
+    public void DropSpare(MediaItem it)
+    {
+        if (_together == null && Spare is { } spare && ReferenceEquals(spare.Item, it)) ClearDeck(spare);
     }
 
     private static void ClearDeck(Deck d)
@@ -381,6 +441,9 @@ internal sealed class PlaybackEngine : IDisposable
 
         if (Current != null && !ReferenceEquals(Current, item)) Current.State = PlayState.None;
         _live = d;
+        if (!ReferenceEquals(old, d)) _standby = old;
+        _tookAt = DateTime.UtcNow;
+        _spareFailed.Clear();
         _out = pl;
         _reloadOnResume = false;
         ForgetNext();
@@ -396,7 +459,11 @@ internal sealed class PlaybackEngine : IDisposable
             _prev.DrainEvents();
             // Ein laufender Loop dekodiert auf Vorrat; seinen Decoder umzustellen hielte die Oberfläche spürbar an
             if (old?.Loop != null || d.Loop != null) _prev.Command("stop");
-            Configure(_prev, item, d, withAudio: false, paused: false);
+            // Der Monitor lädt erst jetzt. Er steigt so weit hinten ein, wie die Ausgabe bis zu seinem ersten Bild gekommen ist
+            bool still = item.IsImage || d.Removed;
+            double lead = still || item.EndEff - item.StartSec < 2 * _monitorLead + 1 ? 0 : _monitorLead;
+            Configure(_prev, item, d, withAudio: false, paused: false, lead);
+            _monitorLoadAt = still ? DateTime.MinValue : DateTime.UtcNow;
         }
 
         if (old != null && !ReferenceEquals(old, d))
@@ -420,9 +487,10 @@ internal sealed class PlaybackEngine : IDisposable
     /// <summary>Spielt das Medium über das Standby-Deck ab (vorgeladen = sofort, sonst nach dem Laden).</summary>
     public bool Play(MediaItem item)
     {
-        var sb = Standby;
-        if (sb == null || _prev == null) return false;
+        if (Standby == null || _prev == null) return false;
         CancelTogether();
+        FetchSpare(item);
+        var sb = Standby;
         _afterTake = null;
         if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
@@ -526,8 +594,10 @@ internal sealed class PlaybackEngine : IDisposable
 
     private void PrepareTogether(MediaItem item, object token)
     {
-        if (Standby is not { } sb) return;
+        if (Standby == null) return;
         CancelTogether();
+        FetchSpare(item);
+        var sb = Standby;
         _together = token;
         _pendingTake = null;
         _afterTake = null;
@@ -560,13 +630,14 @@ internal sealed class PlaybackEngine : IDisposable
             _out?.CommandAsync("set", "pause", pause ? "yes" : "no");
     }
 
-    private void Configure(MpvPlayer p, MediaItem it, Deck deck, bool withAudio, bool paused)
+    private void Configure(MpvPlayer p, MediaItem it, Deck deck, bool withAudio, bool paused, double lead = 0)
     {
         p.SetProperty("pause", paused ? "yes" : "no");
         p.SetProperty("speed", "1");
         bool img = it.IsImage || deck.Removed;
         var seamless = deck.Loop;
-        p.SetProperty("start", !img && seamless == null && it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
+        double start = (!img && seamless == null && it.StartSec > 0.0005 ? it.StartSec : 0) + lead;
+        p.SetProperty("start", MpvPlayer.Num(start));
         ConfigureDecoder(p, lookahead: seamless != null && it.HasVideo, withAudio ? "512MiB" : "128MiB");
 
         bool trimmedEnd = !img && it.EndEff < it.Duration - 0.5 / it.FpsSafe;
@@ -818,14 +889,16 @@ internal sealed class PlaybackEngine : IDisposable
 
     // ------------------------------------------------------------------ Dateien, die sich im Betrieb ändern
 
-    /// <summary>Verwirft Standby-Deck und Preview dieses Mediums. Die laufende Ausgabe bleibt unberührt.</summary>
+    /// <summary>Verwirft die vorgeladenen Stände und die Preview dieses Mediums. Die laufende Ausgabe bleibt unberührt.</summary>
     public void ReleaseFile(MediaItem it)
     {
-        if (Standby is { } sb && ReferenceEquals(sb.Item, it))
+        foreach (var d in _decks)
         {
-            if (ReferenceEquals(_pendingTake, sb)) _pendingTake = null;
-            ClearDeck(sb);
+            if (ReferenceEquals(d, _live) || !ReferenceEquals(d.Item, it)) continue;
+            if (ReferenceEquals(_pendingTake, d)) _pendingTake = null;
+            ClearDeck(d);
         }
+        _spareFailed.Remove(KeyOf(it));
         if (ReferenceEquals(_afterSwap, it)) _afterSwap = null;
         if (ReferenceEquals(_afterTake, it)) _afterTake = null;
         if (_swapPending && ReferenceEquals(Current, it)) CancelSwap();
@@ -1003,6 +1076,7 @@ internal sealed class PlaybackEngine : IDisposable
         }
 
         PrepareNext();
+        FillSpare();
         Ticked?.Invoke();
     }
 
@@ -1142,7 +1216,9 @@ internal sealed class PlaybackEngine : IDisposable
         }
         else if (Math.Abs(diff) > 0.04)
         {
-            SetPrevSpeed(1.0 + Math.Clamp(diff * 0.5, -0.1, 0.1));
+            // Deutlicher Abstand (nach dem Umschalten): zügig aufholen, der Monitor ist stumm. Kleine Abstände sind oft
+            // nur die Rundung auf ganze Bilder, dort sanft bleiben
+            SetPrevSpeed(1.0 + (Math.Abs(diff) > 0.09 ? Math.Clamp(diff * 2.5, -0.5, 1.0) : diff * 0.5));
         }
         else
         {
@@ -1167,7 +1243,7 @@ internal sealed class PlaybackEngine : IDisposable
         State = PlayState.None;
 
         var decks = _decks; var p = _prev; var c = _cue; var f = _form;
-        _decks = Array.Empty<Deck>(); _live = null; _pendingTake = null; _together = null;
+        _decks = Array.Empty<Deck>(); _live = null; _standby = null; _pendingTake = null; _together = null;
         _out = null; _prev = null; _cue = null; _form = null;
         CueItem = null;
 

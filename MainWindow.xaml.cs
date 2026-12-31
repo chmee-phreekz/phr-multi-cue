@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
                 ch.ProgHost = AddHost(ProgramFrame);
                 ch.Engine = new PlaybackEngine(_settings, cfg, ch.Number, ch.ProgHost.Handle, ch.CueHost.Handle);
                 ch.Engine.NextOf = it => Neighbour(ch.Items, ch.Items.IndexOf(it), +1);
+                ch.Engine.PreviousOf = it => ch.Items.IndexOf(it) > 0 ? Neighbour(ch.Items, ch.Items.IndexOf(it), -1) : null;
                 ch.Engine.Ticked += () => { UpdateTabTime(ch); if (ReferenceEquals(ch, _view)) OnTick(); };
                 ch.Engine.StateChanged += () => { UpdateTabTime(ch); if (ReferenceEquals(ch, _view)) OnStateChanged(); };
                 ch.Engine.Failed += m => Dispatcher.BeginInvoke(() => Notify($"{ch.Title}: {m}"));
@@ -673,6 +674,7 @@ public sealed partial class MainWindow : Window
         if (next != null) Select(next);
         SetHovered(null);
         ch.Items.Remove(it);
+        ch.Engine?.DropSpare(it);
         it.IsSelected = false;
         SavePlaylist(ch);
         // Der Fokus saß in der entfernten Zeile; ohne ihn liefen Entf und die Presenter-Tasten ins Leere

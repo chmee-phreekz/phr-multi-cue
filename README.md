@@ -6,7 +6,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.8
+**Version:** 0.9.9
 
 > **Status:** early development. Every change is built and tested automatically on a Windows server, but not on real output displays. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -15,7 +15,7 @@ Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelera
 - **Up to four independent outputs**, each with its own display, media list, preview, program monitor and audio device
 - **Colour-coded outputs**: the same red, green, blue or yellow number marks an output in the control window and in the settings
 - **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
-- **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
+- **Preloaded decks**: two hidden decks per output keep items ready, usually the next and the previous one or the selected and the next one, to keep switching delays short
 - **Settings per item**: loop or play once, stop (black), pause (last frame) or play the next item at the end, start and end time, level from −12 to +12 dB, mute
 - **Playlists**: items can start the next one automatically, and the list repeats from the top (see [Playlists](#playlists))
 - **Seamless loops**: picture and sound repeat without a pause (see [Seamless loops](#seamless-loops))
@@ -376,11 +376,13 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, next out of a running loop, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.8.
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, next out of a running loop, next after selecting another item, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.9.
 
 That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
 
 The control window is drawn without the graphics card. On the test server, version 0.9.6 could stop responding for up to 30 seconds because the window waited for the graphics while the videos kept them busy. Video playback is not affected by this setting. Whether the problem also occurred on PCs with a graphics card is not known.
+
+Switching has been measured on the same server with 480×270 H.264 clips at 23.976, 25, 29.97 and 50 fps, looping and playing once. The frame rate made no difference. A preloaded item was on the output within 2 to 11 ms after the command, an item that had to be loaded first after up to about 0.2 seconds. The program monitor was level with the output, to about one frame, 0.2 to 0.7 seconds after the change; in version 0.9.8 this usually took 1 to 3 seconds. These times are measured inside the app, not on a screen.
 
 Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
 
@@ -402,7 +404,8 @@ When you run it on the show PC for the first time, check:
 - thumbnails in the list for your formats
 - the level slider and dragging rows in the list with touch
 - dropping files from Explorer, and the dialogs for adding media and choosing the watch folder
-- switching between items without flashes or black frames
+- switching between items without flashes or black frames, forwards, backwards and after selecting another item, and how closely the program monitor follows
+- memory and graphics load with several outputs and 4K files: since version 0.9.9 each output keeps two items preloaded instead of one
 - stopping, pausing and looping at the configured start and end times
 - seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
 - changing the start, end or **At end** setting of an item while it is looping
