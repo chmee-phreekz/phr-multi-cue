@@ -5,14 +5,13 @@ using PhrMultiCue.Native;
 namespace PhrMultiCue.Engine;
 
 /// <summary>
-/// Reines Ausgabefenster: schwarz, rahmenlos, ohne Fokus, ohne jede Einblendung. Enthält zwei übereinanderliegende
-/// Decks (A/B); das vordere sendet, das hintere hält das nächste Medium startbereit.
+/// Reines Ausgabefenster: schwarz, rahmenlos, ohne Fokus, ohne jede Einblendung. Enthält drei übereinanderliegende
+/// Decks; das vordere sendet, die beiden anderen halten je ein Medium startbereit.
 /// </summary>
 internal sealed class OutputWindow : IDisposable
 {
     private IntPtr _handle;
-    public IntPtr DeckA { get; }
-    public IntPtr DeckB { get; }
+    public IntPtr[] Decks { get; } = new IntPtr[3];
     public bool Visible { get; private set; }
 
     /// <param name="screen">null = Testfenster (kein Vollbild).</param>
@@ -49,8 +48,8 @@ internal sealed class OutputWindow : IDisposable
             throw new InvalidOperationException(Loc.T("The output window could not be created.", "Ausgabefenster konnte nicht erstellt werden."));
 
         uint childStyle = Win32.WS_CHILD | Win32.WS_VISIBLE | Win32.WS_CLIPCHILDREN | Win32.WS_CLIPSIBLINGS | Win32.SS_BLACKRECT;
-        DeckA = Win32.CreateWindowEx(0, "Static", "", childStyle, 0, 0, w, h, _handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-        DeckB = Win32.CreateWindowEx(0, "Static", "", childStyle, 0, 0, w, h, _handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        for (int i = 0; i < Decks.Length; i++)
+            Decks[i] = Win32.CreateWindowEx(0, "Static", "", childStyle, 0, 0, w, h, _handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
         Show();
         ShowDeck(0);
@@ -68,9 +67,9 @@ internal sealed class OutputWindow : IDisposable
         Visible = false;
     }
 
-    /// <summary>Bringt das Deck (0 = A, 1 = B) nach vorn.</summary>
+    /// <summary>Bringt das Deck nach vorn.</summary>
     public void ShowDeck(int index) =>
-        Win32.SetWindowPos(index == 0 ? DeckA : DeckB, IntPtr.Zero, 0, 0, 0, 0,
+        Win32.SetWindowPos(Decks[index], IntPtr.Zero, 0, 0, 0, 0,
             Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
 
     public void Dispose()

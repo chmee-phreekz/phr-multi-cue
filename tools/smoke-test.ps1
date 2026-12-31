@@ -234,6 +234,14 @@ try {
     Check 'next out of a loop does not wait' ($switched -and $ms -lt 3000) "$ms ms"
     Check 'the preview keeps the selected item' ((ById 'CueName').Current.Name -eq 'a.mp4') (ById 'CueName').Current.Name
 
+    # Selecting another item must not take away the item that Next starts, nor the one before
+    Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null; Start-Sleep 3
+    ClickRow 4; Start-Sleep 3; Keys '{RIGHT}'
+    Check 'next after selecting another item' (Until { (State)[1] -eq '2' }) (Api 'POLL')
+    Start-Sleep 3; Keys '{LEFT}'
+    Check 'back to the item before' (Until { (State)[1] -eq '1' }) (Api 'POLL')
+    ClickRow 1
+
     # After using the preview, keys must still act on the output and not on the preview
     Api 'PLAY 1' | Out-Null; Until { (State)[1] -eq '1' } | Out-Null
     Click 'Play the preview'; Start-Sleep -Milliseconds 700; Click 'Pause the preview'; Start-Sleep -Milliseconds 300
