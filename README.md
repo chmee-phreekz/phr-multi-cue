@@ -6,7 +6,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 10, WPF and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.9
+**Version:** 0.9.10
 
 > **Status:** early development. Every change is built and tested automatically on a Windows server, but not on real output displays. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -376,13 +376,13 @@ The preview and program monitors are native windows embedded in the WPF layout. 
 
 ## Testing status
 
-Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, next out of a running loop, next after selecting another item, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.9.
+Every pull request and every change on `main` is built and tested on a Windows server at GitHub (`tools/smoke-test.ps1`), with the real app, libmpv and two outputs in test windows. The test covers taking over settings and lists from av-multi-cue, the TCP commands `PLAY`, `PAUSE`, `STOP`, `LIST`, `POLL` and `OUT0`, presenter keys, start and end times, automatic changes to the next item, missing files, level, mute, sorting, removing and undoing in the list, long file names, times that keep their width, T-10, keys after using the preview, next out of a running loop, next after selecting another item, the settings, the language switch, the sync test, window sizes, the format of the list files, and `--watchfolder`. All checks passed for version 0.9.10.
 
 That server has no graphics card, no output displays and no sound device. Hardware decoding, real displays, sound, display scaling, touch, the file dialogs, dropping files from Explorer, **Identify** and **Save and restart** have therefore not been tested with the WPF version.
 
 The control window is drawn without the graphics card. On the test server, version 0.9.6 could stop responding for up to 30 seconds because the window waited for the graphics while the videos kept them busy. Video playback is not affected by this setting. Whether the problem also occurred on PCs with a graphics card is not known.
 
-Switching has been measured on the same server with 480×270 H.264 clips at 23.976, 25, 29.97 and 50 fps, looping and playing once. The frame rate made no difference. A preloaded item was on the output within 2 to 11 ms after the command, an item that had to be loaded first after up to about 0.2 seconds. The program monitor was level with the output, to about one frame, 0.2 to 0.7 seconds after the change; in version 0.9.8 this usually took 1 to 3 seconds. These times are measured inside the app, not on a screen.
+Switching has been measured on the same server with 480×270 H.264 clips at 23.976, 25, 29.97 and 50 fps, looping and playing once. The frame rate made no difference. A preloaded item was on the output within 2 to 11 ms after the command, an item that had to be loaded first after up to about 0.2 seconds. The program monitor was level with the output, to about one frame, 0.2 to 0.7 seconds after the change; in version 0.9.8 this usually took 1 to 3 seconds. These times are measured inside the app, not on a screen. Version 0.9.10 corrects the program monitor less often, so that files with few or unevenly spaced frames, such as some WMV files, no longer make it speed up and slow down all the time. This has been compared with version 0.9.9 on Linux (libmpv alone) and on the Windows server, with WMV2 clips made for the test, not with a file from a show.
 
 Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
 

@@ -46,6 +46,9 @@ internal sealed class PlaybackEngine : IDisposable
     private DateTime _lastEnd = DateTime.MinValue;
     private DateTime _lastSync = DateTime.MinValue;
     private double _prevSpeed = 1.0;
+    private readonly List<double> _syncDiffs = new();        // gemessene Abstände Ausgabe - Program-Monitor
+    private DateTime _syncFrom = DateTime.MinValue;          // vorher nicht messen
+    private DateTime _catchUpUntil = DateTime.MinValue;      // so lange läuft der Monitor schneller oder langsamer
     private readonly Stopwatch _imgSw = new();   // Zeitablauf für Standbilder
     private double _imgBase;
     private bool _swapPending;                   // Standby hält das laufende Medium mit geänderten Loop-Einstellungen bereit
@@ -450,7 +453,7 @@ internal sealed class PlaybackEngine : IDisposable
         Current = item;
         PositionSec = CurrentStart;
         _lastEnd = DateTime.MinValue;
-        _prevSpeed = 1.0;
+        RestartSync();
         _imgBase = CurrentStart;
         _imgSw.Restart();
 
@@ -826,6 +829,7 @@ internal sealed class PlaybackEngine : IDisposable
             double at = target;
             if (live.Loop is { } l) at = (live.LastPass ?? l.PassAt(_out?.GetDouble("time-pos") ?? 0)) * l.Length + target - l.Start;
             foreach (var p in new[] { _out, _prev }) p?.Command("seek", MpvPlayer.Num(at), "absolute+exact");
+            RestartSync(0.25);
             if (wasHeld) SetBoth("pause", "no");
             _lastEnd = DateTime.UtcNow;   // bis der Sprung ausgeführt ist, meldet mpv noch das alte Ende
         }
@@ -1189,41 +1193,64 @@ internal sealed class PlaybackEngine : IDisposable
 
     // ------------------------------------------------------------------ Vorschau-Synchronisation
 
+    /// <summary>
+    /// Hält den Program-Monitor auf dem Stand der Ausgabe. mpv meldet nur die Zeit des gerade gezeigten Bildes; bei wenigen
+    /// oder ungleichmäßig verteilten Bildern (oft bei WMV) springt der Abstand deshalb auch im Gleichlauf um ein Bild hin und
+    /// her. Es zählt daher der mittlere von mehreren Messwerten. Er wird einmal ausgeglichen, danach läuft der Monitor mit
+    /// normalem Tempo weiter, und es wird neu gemessen.
+    /// </summary>
     private void SyncPreview(double? outPos)
     {
         var p = _prev;
         if (p == null || p.Loading || !outPos.HasValue) return;
-        if ((DateTime.UtcNow - _lastSync).TotalMilliseconds < 100) return;
-        _lastSync = DateTime.UtcNow;
-
-        double? pp = p.GetDouble("time-pos");
-        if (!pp.HasValue) return;
-
-        double diff = outPos.Value - pp.Value;
+        var now = DateTime.UtcNow;
 
         if (State != PlayState.Playing)
         {
-            if (Math.Abs(diff) > 0.02)
+            if ((now - _lastSync).TotalMilliseconds < 100) return;
+            _lastSync = now;
+            if (p.GetDouble("time-pos") is { } still && Math.Abs(outPos.Value - still) > 0.02)
                 p.Command("seek", MpvPlayer.Num(outPos.Value), "absolute+exact");
-            SetPrevSpeed(1.0);
+            RestartSync();
             return;
         }
+
+        if (_catchUpUntil != DateTime.MinValue)
+        {
+            if (now >= _catchUpUntil) RestartSync(0.25);
+            return;
+        }
+        if (now < _syncFrom || p.GetDouble("time-pos") is not { } pos) return;
+
+        // Kurz nach dem Umschalten zügig, später ruhig
+        bool fresh = (now - _tookAt).TotalSeconds < 5;
+        _syncDiffs.Add(outPos.Value - pos);
+        if (_syncDiffs.Count < (fresh ? 8 : 25)) return;
+        _syncDiffs.Sort();
+        double diff = _syncDiffs[_syncDiffs.Count / 2];
+        _syncDiffs.Clear();
 
         if (Math.Abs(diff) > 0.6)
         {
             p.Command("seek", MpvPlayer.Num(outPos.Value), "absolute+exact");
-            SetPrevSpeed(1.0);
+            RestartSync(1);
         }
-        else if (Math.Abs(diff) > 0.04)
+        else if (Math.Abs(diff) > Math.Clamp(1.1 / (Current?.FpsSafe ?? 25), 0.05, 0.15))   // weniger als ein Bild ist nicht zu sehen
         {
-            // Deutlicher Abstand (nach dem Umschalten): zügig aufholen, der Monitor ist stumm. Kleine Abstände sind oft
-            // nur die Rundung auf ganze Bilder, dort sanft bleiben
-            SetPrevSpeed(1.0 + (Math.Abs(diff) > 0.09 ? Math.Clamp(diff * 2.5, -0.5, 1.0) : diff * 0.5));
+            double max = fresh ? 0.5 : 0.1;
+            double extra = Math.Clamp(diff / 0.4, -max, max);
+            SetPrevSpeed(1.0 + extra);
+            _catchUpUntil = now.AddSeconds(diff / extra);
         }
-        else
-        {
-            SetPrevSpeed(1.0);
-        }
+    }
+
+    /// <summary>Normales Tempo, und der Abstand wird neu gemessen, auf Wunsch erst nach einer Pause in Sekunden.</summary>
+    private void RestartSync(double wait = 0)
+    {
+        _syncDiffs.Clear();
+        _catchUpUntil = DateTime.MinValue;
+        _syncFrom = DateTime.UtcNow.AddSeconds(wait);
+        SetPrevSpeed(1.0);
     }
 
     private void SetPrevSpeed(double speed)
